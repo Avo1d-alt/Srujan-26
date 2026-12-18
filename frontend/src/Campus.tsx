@@ -326,17 +326,64 @@ function Scenery() {
   )
 }
 
-/** One parked car: low-poly, no shadows, three meshes. */
-function Car({ at, rot = 0, color = '#2E5A6E' }: { at: V3; rot?: number; color?: string }) {
+/** Car body, centred on its own origin so it can be driven along a road. */
+function CarBody({ color = '#2E5A6E' }: { color?: string }) {
   return (
-    <group position={[at[0], 0, at[2]]} rotation={[0, rot, 0]}>
+    <group>
       <mesh position={[0, 0.55, 0]} castShadow><boxGeometry args={[3.4, 0.7, 1.7]} /><meshStandardMaterial color={color} metalness={0.35} roughness={0.45} /></mesh>
-      <mesh position={[-0.15, 1.05, 0]}><boxGeometry args={[1.8, 0.6, 1.5]} /><meshStandardMaterial color="#5B7484" metalness={0.2} roughness={0.3} /></mesh>
+      <mesh position={[-0.15, 1.05, 0]}><boxGeometry args={[1.8, 0.6, 1.5]} /><meshStandardMaterial color="#0E2735" metalness={0.2} roughness={0.3} /></mesh>
       {[[-1.1, 0.75], [1.1, 0.75], [-1.1, -0.75], [1.1, -0.75]].map(([x, z], i) => (
         <mesh key={i} position={[x, 0.32, z]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.32, 0.32, 0.24, 10]} /><meshStandardMaterial color="#3D5566" /></mesh>
       ))}
       <mesh position={[1.72, 0.6, 0.45]}><boxGeometry args={[0.08, 0.22, 0.4]} /><meshStandardMaterial color="#D6EFFA" emissive="#D6EFFA" emissiveIntensity={0.5} toneMapped={false} /></mesh>
       <mesh position={[1.72, 0.6, -0.45]}><boxGeometry args={[0.08, 0.22, 0.4]} /><meshStandardMaterial color="#D6EFFA" emissive="#D6EFFA" emissiveIntensity={0.5} toneMapped={false} /></mesh>
+    </group>
+  )
+}
+
+/** A car parked at a fixed spot. */
+function Car({ at, rot = 0, color = '#2E5A6E' }: { at: V3; rot?: number; color?: string }) {
+  return (
+    <group position={[at[0], 0, at[2]]} rotation={[0, rot, 0]}>
+      <CarBody color={color} />
+    </group>
+  )
+}
+
+/** Traffic: cars driving along the street grid, wrapping at the edge. */
+function Traffic() {
+  const lanes = useMemo(() => {
+    let seed = 17
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const colours = ['#8FA9BC', '#3FD3BE', '#F0B53A', '#C58BE0', '#FF8A78', '#6E8593', '#E8759A']
+    const out: { axis: 'x' | 'z'; fixed: number; dir: 1 | -1; speed: number; colour: string; offset: number }[] = []
+    // one or two cars on each road line, in both directions
+    for (const z of ROAD_Z) for (const dir of [1, -1] as const) {
+      out.push({ axis: 'x', fixed: z + dir * 1.3, dir, speed: 5 + rnd() * 4, colour: colours[Math.floor(rnd() * colours.length)], offset: rnd() * SPAN })
+    }
+    for (const x of ROAD_X) for (const dir of [1, -1] as const) {
+      out.push({ axis: 'z', fixed: x - dir * 1.3, dir, speed: 5 + rnd() * 4, colour: colours[Math.floor(rnd() * colours.length)], offset: rnd() * SPAN })
+    }
+    return out
+  }, [])
+  const refs = useRef<(THREE.Group | null)[]>([])
+  useFrame(({ clock }) => {
+    const t = clock.elapsedTime
+    lanes.forEach((l, i) => {
+      const g = refs.current[i]
+      if (!g) return
+      const p = (((l.offset + t * l.speed) % SPAN) + SPAN) % SPAN - SPAN / 2
+      if (l.axis === 'x') { g.position.set(p, 0, l.fixed); g.rotation.y = l.dir > 0 ? 0 : Math.PI }
+      else { g.position.set(l.fixed, 0, p); g.rotation.y = l.dir > 0 ? Math.PI / 2 : -Math.PI / 2 }
+    })
+  })
+  return (
+    <group>
+      {lanes.map((l, i) => (
+        <group key={i} ref={(el) => { refs.current[i] = el }}>
+          <CarBody color={l.colour} />
+        </group>
+      ))}
     </group>
   )
 }
@@ -407,29 +454,6 @@ function CityLife() {
       <Car at={[45.5, 0, -16]} color="#8FA9BC" />
       <Car at={[38.5, 0, -12]} color="#FF8A78" rot={Math.PI} />
       <Car at={[45.5, 0, -12]} color="#6E8593" rot={Math.PI} />
-      {/* traffic along the campus road, the grid streets and the ring road */}
-      <Car at={[-18, 0, -1.4]} color="#8FA9BC" />
-      <Car at={[4, 0, 1.4]} color="#3FD3BE" rot={Math.PI} />
-      <Car at={[26, 0, -1.4]} color="#F0B53A" />
-      <Car at={[52, 0, 1.4]} color="#C58BE0" rot={Math.PI} />
-      <Car at={[-46, 0, -34]} color="#6E8593" />
-      <Car at={[-10, 0, -38]} color="#FF8A78" />
-      <Car at={[30, 0, 42]} color="#8FA9BC" rot={Math.PI} />
-      <Car at={[66, 0, 38]} color="#3FD3BE" rot={Math.PI} />
-      <Car at={[-58, 0, -12]} color="#E8759A" rot={Math.PI / 2} />
-      <Car at={[-58, 0, 26]} color="#8FA9BC" rot={-Math.PI / 2} />
-      <Car at={[74, 0, -18]} color="#F0B53A" rot={Math.PI / 2} />
-      <Car at={[74, 0, 18]} color="#6E8593" rot={-Math.PI / 2} />
-      <Car at={[-30, 0, -51.5]} color="#8FA9BC" />
-      <Car at={[44, 0, 55.5]} color="#C58BE0" rot={Math.PI} />
-      {/* a tanker on the road, because this is a water project */}
-      <group position={[-6, 0, 0]} rotation={[0, 0, 0]}>
-        <mesh position={[0, 1.15, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[1.05, 1.05, 4.6, 14]} /><meshStandardMaterial color="#6FD3F2" metalness={0.4} roughness={0.35} /></mesh>
-        <mesh position={[-2.6, 0.85, 0]}><boxGeometry args={[1.4, 1.5, 1.9]} /><meshStandardMaterial color="#6E8593" /></mesh>
-        {[[-2.4, 0.75], [-0.6, 0.75], [1.6, 0.75], [-2.4, -0.75], [-0.6, -0.75], [1.6, -0.75]].map(([x, z], i) => (
-          <mesh key={i} position={[x, 0.38, z]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.38, 0.38, 0.26, 10]} /><meshStandardMaterial color="#3D5566" /></mesh>
-        ))}
-      </group>
       {/* water tower at the pump end */}
       <group position={[-42, 0, 10]}>
         {[[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]].map(([x, z], i) => (
@@ -751,6 +775,7 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
       <Pump at={lay.pump} />
       <Scenery />
       <CityLife />
+      <Traffic />
       <OuterCity />
       <Garden />
       <UtilityYard />
