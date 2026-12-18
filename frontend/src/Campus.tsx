@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { COLORS, alertMap, along, layout, pathLength, type Node, type Pipe, type V3 } from './layout'
 import { live, type Building, type Network } from './live'
 
-const val = (id?: string) => (id ? live.msg?.readings[id] ?? 0 : 0) || 0
+const val = (id?: string) => (id ? live.msg?.physical_readings?.[id] ?? live.msg?.readings[id] ?? 0 : 0) || 0
 const alerts = () => alertMap(live.msg?.open_alerts ?? [])
 
 function curve(path: V3[]) {
@@ -18,42 +18,94 @@ function curve(path: V3[]) {
   return c
 }
 
-/** A pipe: tube coloured by detection status + water dots moving at a speed that follows the meter. */
+/** Transparent inspection pipes: a continuous water core with advected highlights,
+ * not beads floating outside an opaque tube. Flow stops with the live meter/clock. */
 function PipeRun({ pipe }: { pipe: Pipe }) {
-  const tube = useMemo(() => new THREE.TubeGeometry(curve(pipe.path), 64, pipe.id === 'T1' ? 0.42 : pipe.id.startsWith('Z') ? 0.34 : 0.24, 10), [pipe])
-  const mat = useRef<THREE.MeshStandardMaterial>(null!)
-  const dots = useRef<THREE.InstancedMesh>(null!)
+  const radius = pipe.id === 'T1' ? .52 : pipe.id.startsWith('Z') ? .43 : .33
   const len = pathLength(pipe.path)
-  const n = Math.max(6, Math.round(len / 2.2))
-  const phase = useRef(0)
-  const m4 = useMemo(() => new THREE.Matrix4(), [])
+  const geometry = useMemo(() => {
+    const c = curve(pipe.path)
+    return {
+      shell: new THREE.TubeGeometry(c, 96, radius, lowGpu ? 10 : 20),
+      water: new THREE.TubeGeometry(c, 96, radius * .82, lowGpu ? 10 : 20),
+    }
+  }, [pipe, radius])
+  useEffect(() => () => { geometry.shell.dispose(); geometry.water.dispose() }, [geometry])
+  const mat = useRef<THREE.MeshStandardMaterial>(null!)
+  const uniforms = useMemo(() => ({ travel: { value: 0 }, pipeLength: { value: len }, active: { value: 0 }, tint: { value: new THREE.Color('#0879b4') } }), [len])
+  const streams = useRef<THREE.InstancedMesh>(null!)
+  const streamCount = Math.max(3, Math.ceil(len / 3.5))
+  const streamMatrix = useMemo(() => new THREE.Matrix4(), [])
+  const streamDirection = useMemo(() => new THREE.Vector3(), [])
+  const streamRotation = useMemo(() => new THREE.Quaternion(), [])
+  const streamScale = useMemo(() => new THREE.Vector3(), [])
+  const streamPosition = useMemo(() => new THREE.Vector3(), [])
+  const joints = useMemo(() => {
+    const out: { position: V3; rotation: THREE.Quaternion }[] = []
+    for (let i = 1; i < pipe.path.length; i++) {
+      const a = new THREE.Vector3(...pipe.path[i - 1]), b = new THREE.Vector3(...pipe.path[i])
+      const direction = b.clone().sub(a).normalize()
+      const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction)
+      const count = Math.max(1, Math.ceil(a.distanceTo(b) / 10))
+      for (let j = 0; j <= count; j++) out.push({ position: a.clone().lerp(b, j / count).toArray() as V3, rotation })
+    }
+    return out
+  }, [pipe])
   useFrame(({ clock }, dt) => {
     const st = alerts()[pipe.id]
-    const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 6)
-    mat.current.color.set(st === 'alert' ? COLORS.alert : st === 'warn' ? COLORS.warn : COLORS.pipe)
+    mat.current.color.set(st === 'alert' ? COLORS.alert : st === 'warn' ? COLORS.warn : '#285d7b')
     mat.current.emissive.set(st === 'alert' ? COLORS.alert : '#000')
-    mat.current.emissiveIntensity = st === 'alert' ? 0.6 * pulse : 0
-    const flow = val(pipe.flow)
-    phase.current = (phase.current + (flow > 0.5 ? (1.5 + flow / 30) * dt / len : 0)) % 1
-    for (let i = 0; i < n; i++) {
-      const p = along(pipe.path, (i / n + phase.current) % 1)
-      m4.makeTranslation(p[0], p[1] + 0.05, p[2])
-      if (flow <= 0.5) m4.scale(new THREE.Vector3(0.001, 0.001, 0.001))
-      dots.current.setMatrixAt(i, m4)
+    mat.current.emissiveIntensity = st === 'alert' ? .3 + .2 * Math.sin(clock.elapsedTime * 6) : 0
+    const flowing = Math.abs(val(pipe.flow)) > .5 && !live.msg?.paused && (!pipe.valve || live.msg?.valves[pipe.valve] !== 'CLOSED')
+    uniforms.active.value = flowing ? 1 : 0
+    if (flowing) uniforms.travel.value += Math.sign(val(pipe.flow)) * (2.5 + Math.min(Math.abs(val(pipe.flow)) / 30, 5)) * Math.min(dt, .1)
+    for (let i = 0; i < streamCount; i++) {
+      const fraction = ((i / streamCount + uniforms.travel.value / len) % 1 + 1) % 1
+      const p = along(pipe.path, fraction)
+      const next = along(pipe.path, Math.min(1, fraction + .001))
+      streamPosition.set(...p)
+      streamDirection.set(next[0] - p[0], next[1] - p[1], next[2] - p[2]).normalize()
+      streamRotation.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, streamDirection)
+      // Elongated highlights remain INSIDE the pipe bore, following each bend.
+      streamScale.set(radius * .37, .65, radius * .37)
+      streamMatrix.compose(streamPosition, streamRotation, streamScale)
+      streams.current.setMatrixAt(i, streamMatrix)
     }
-    dots.current.instanceMatrix.needsUpdate = true
+    streams.current.visible = Math.abs(val(pipe.flow)) > .5 && (!pipe.valve || live.msg?.valves[pipe.valve] !== 'CLOSED')
+    streams.current.instanceMatrix.needsUpdate = true
   })
-  return (
-    <group>
-      <mesh geometry={tube} castShadow receiveShadow>
-        <meshStandardMaterial ref={mat} color={COLORS.pipe} roughness={0.45} metalness={0.3} />
-      </mesh>
-      <instancedMesh ref={dots} args={[undefined, undefined, n]}>
-        <sphereGeometry args={[pipe.id === 'T1' ? 0.4 : pipe.id.startsWith('Z') ? 0.32 : 0.26, 10, 10]} />
-        <meshStandardMaterial color={COLORS.water} emissive={COLORS.water} emissiveIntensity={0.7} toneMapped={false} />
-      </instancedMesh>
-    </group>
-  )
+  return <group>
+    <mesh geometry={geometry.water}>
+      <shaderMaterial transparent depthWrite={false} uniforms={uniforms} vertexShader={`
+        varying vec2 vUv; varying vec3 vNormal;
+        void main() { vUv=uv; vNormal=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }
+      `} fragmentShader={`
+        uniform float travel; uniform float pipeLength; uniform float active; uniform vec3 tint;
+        varying vec2 vUv; varying vec3 vNormal;
+        void main() {
+          float x=vUv.x*pipeLength-travel;
+          float streak=pow(.5+.5*sin(x*2.8+sin(vUv.y*19.+x)*.35),4.);
+          float fine=pow(.5+.5*sin(x*13.-vUv.y*43.),18.);
+          float light=.55+.45*abs(vNormal.z);
+          vec3 col=tint*light+vec3(.45,.85,1.)*(streak*.8+fine*.15)*active;
+          gl_FragColor=vec4(col,.78);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `} />
+    </mesh>
+    <instancedMesh ref={streams} args={[undefined, undefined, streamCount]} renderOrder={1}>
+      <sphereGeometry args={[1, 10, 8]} />
+      <meshBasicMaterial color="#b4f4ff" transparent opacity={.9} depthWrite={false} toneMapped={false} />
+    </instancedMesh>
+    <mesh geometry={geometry.shell} renderOrder={2}>
+      <meshStandardMaterial ref={mat} color="#285d7b" transparent opacity={.32} roughness={.17} metalness={.25} depthWrite={false} />
+    </mesh>
+    {joints.map((j, i) => <group key={i} position={j.position} quaternion={j.rotation}>
+      <mesh castShadow><cylinderGeometry args={[radius * 1.2, radius * 1.2, .2, 16, 1, true]} /><meshStandardMaterial color="#516d7c" metalness={.7} roughness={.28} side={THREE.DoubleSide} /></mesh>
+      {[-.12, .12].map((y) => <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[radius * 1.1, .035, 6, 16]} /><meshStandardMaterial color="#bfccd0" metalness={.75} roughness={.25} /></mesh>)}
+    </group>)}
+  </group>
 }
 
 /** Water spraying out of a leak / burst (from the injected fault = what is really happening). */
@@ -139,24 +191,57 @@ function useBuildingModel(id: string) {
   }, [scene, id])
 }
 
+/** Concentric topology gives the surface actual interior vertices for ripples. */
+function tankSurface() {
+  const segments = lowGpu ? 24 : 48, rings = lowGpu ? 5 : 12
+  const vertices: number[] = [0, 0, 0], indices: number[] = []
+  for (let ring = 1; ring <= rings; ring++) {
+    for (let j = 0; j < segments; j++) {
+      const angle = j / segments * Math.PI * 2
+      vertices.push(Math.cos(angle) * 1.37 * ring / rings, 0, Math.sin(angle) * 1.37 * ring / rings)
+    }
+  }
+  for (let j = 0; j < segments; j++) indices.push(0, 1 + (j + 1) % segments, 1 + j)
+  for (let ring = 1; ring < rings; ring++) {
+    for (let j = 0; j < segments; j++) {
+      const a = 1 + (ring - 1) * segments + j, b = 1 + (ring - 1) * segments + (j + 1) % segments
+      const c = a + segments, d = b + segments
+      indices.push(a, b, c, b, d, c)
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+  g.setIndex(indices); g.computeVertexNormals()
+  return g
+}
+
 function BuildingBlock({ b }: { b: Building }) {
   const { obj, h } = useBuildingModel(b.id)
+  const surfaceGeometry = useMemo(tankSurface, [])
+  useEffect(() => () => surfaceGeometry.dispose(), [surfaceGeometry])
   const water = useRef<THREE.Mesh>(null!)
   const waterMat = useRef<THREE.MeshStandardMaterial>(null!)
   const surf = useRef<THREE.Mesh>(null!)
   const surfMat = useRef<THREE.MeshStandardMaterial>(null!)
-  const rimMat = useRef<THREE.MeshBasicMaterial>(null!)
+  const rim = useRef<THREE.Mesh>(null!)
+  const waterTime = useRef(0)
   const base = useRef<Float32Array | null>(null)
   const pad = useRef<THREE.MeshStandardMaterial>(null!)
   const label = useRef<HTMLDivElement>(null!)
   const [x, z] = b.pos
-  useFrame(({ clock }) => {
-    const lvl = Math.max(0.02, val('L' + b.id) / 100)
+  useFrame(({ clock }, dt) => {
+    const lvl = THREE.MathUtils.clamp(val('L' + b.id) / 100, 0, 1)
+    if (!live.msg?.paused) waterTime.current += Math.min(dt, .1)
+    const surfaceY = h + .3 + 2.2 * lvl
+    water.current.visible = surf.current.visible = rim.current.visible = lvl > 0
+    surf.current.position.y = surfaceY
+    rim.current.position.y = surfaceY
     water.current.scale.y = lvl
     water.current.position.y = h + 0.3 + (2.2 * lvl) / 2
     const a = alerts()
     const st = a[b.id] ?? a['S' + b.id]
-    waterMat.current.color.set(lvl >= 0.98 ? COLORS.alert : lvl >= 0.95 ? COLORS.warn : lvl <= 0.1 ? COLORS.warn : COLORS.water)
+    // Keep water blue: alarm status belongs to the building ring, not the liquid.
+    waterMat.current.color.set('#258fab')
     // status ring around the building: hidden when normal, amber/red (pulsing) when the brain flags it
     pad.current.opacity = st ? 0.55 + 0.35 * Math.sin(clock.elapsedTime * 5) : 0
     pad.current.color.set(st === 'alert' ? COLORS.alert : COLORS.warn)
@@ -167,18 +252,20 @@ function BuildingBlock({ b }: { b: Building }) {
     if (g && base.current) {
       const baseArr = base.current
       const pos = g.attributes.position as THREE.BufferAttribute
-      const t = clock.elapsedTime
+      const t = waterTime.current
       for (let i = 0; i < pos.count; i++) {
         const bx = baseArr[i * 3], bz = baseArr[i * 3 + 2]
         const r = Math.hypot(bx, bz)
-        pos.setY(i, Math.sin(r * 3.4 - t * 2.1) * 0.045 + Math.sin(bx * 2.2 + t * 1.3) * 0.025)
+        // Flat at the wall, tiny ripples inside; never above 100% or below 0%.
+        const amplitude = Math.min(.025, 2.2 * lvl * .2, 2.2 * (1 - lvl) * .2)
+        const edge = Math.max(0, 1 - (r / 1.37) ** 2)
+        pos.setY(i, (Math.sin(r * 5 - t * 2.1) + .5 * Math.sin(bx * 4 + bz * 3 + t)) * amplitude * edge)
       }
       pos.needsUpdate = true
+      g.computeVertexNormals()
     }
-    if (surfMat.current) surfMat.current.opacity = 0.55 + 0.18 * Math.sin(clock.elapsedTime * 1.7)
-    if (rimMat.current) rimMat.current.opacity = 0.35 + 0.2 * Math.sin(clock.elapsedTime * 2.3)
     if (label.current) label.current.innerHTML =
-      `<b>${b.name}</b><span>${val('C' + b.id).toFixed(1)} L/min · tank ${val('L' + b.id).toFixed(0)}%</span>`
+      `<b>${b.name} · ${val('L' + b.id).toFixed(1)}%</b><span>In ${val('B' + b.id).toFixed(1)} · use ${val('C' + b.id).toFixed(1)} L/min</span>`
   })
   return (
     <group position={[x, 0, z]}>
@@ -191,7 +278,7 @@ function BuildingBlock({ b }: { b: Building }) {
       {/* rooftop tank: glass shell + water column at the live level */}
       <mesh position={[2, h + 1.4, 0]} castShadow>
         <cylinderGeometry args={[1.5, 1.5, 2.4, 24, 1, true]} />
-        <meshStandardMaterial color="#A9C4D2" transparent opacity={0.35} side={THREE.DoubleSide} />
+        <meshStandardMaterial color="#A9C4D2" transparent opacity={0.17} roughness={.12} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh ref={water} position={[2, h + 1.4, 0]}>
         <cylinderGeometry args={[1.38, 1.38, 2.2, 28]} />
@@ -200,14 +287,14 @@ function BuildingBlock({ b }: { b: Building }) {
       </mesh>
       {/* the moving surface, sitting on top of the column */}
       <mesh ref={surf} position={[2, h + 1.4, 0]}>
-        <cylinderGeometry args={[1.37, 1.37, 0.05, 40, 1]} />
-        <meshStandardMaterial ref={surfMat} color="#BEEBFA" emissive="#6FD3F2" emissiveIntensity={0.55}
+        <primitive object={surfaceGeometry} attach="geometry" />
+        <meshStandardMaterial ref={surfMat} color="#72cbd9" emissive="#24879e" emissiveIntensity={0.12}
           transparent opacity={0.7} roughness={0.05} metalness={0.1} toneMapped={false} />
       </mesh>
       {/* bright waterline where the water meets the glass */}
-      <mesh ref={undefined} position={[2, h + 1.4, 0]}>
+      <mesh ref={rim} rotation={[-Math.PI / 2, 0, 0]} position={[2, h + 1.4, 0]}>
         <torusGeometry args={[1.39, 0.035, 8, 40]} />
-        <meshBasicMaterial ref={rimMat} color="#BEEBFA" transparent opacity={0.4} toneMapped={false} />
+        <meshBasicMaterial color="#BEEBFA" transparent opacity={0.4} toneMapped={false} />
       </mesh>
       <mesh position={[2, h + 0.15, 0]}><cylinderGeometry args={[1.6, 1.6, 0.3, 24]} /><meshStandardMaterial color="#93A9B6" /></mesh>
       <Html position={[0, h + 4.2, 0]} center distanceFactor={60} zIndexRange={[10, 0]}>
@@ -282,7 +369,7 @@ function SensorBox({ node, onOpen }: { node: Node; onOpen: (n: Node) => void }) 
   )
 }
 
-/** Trees, a road and lawns so the campus reads as a place, kept clear of pipes and buildings. */
+/** Trees and lawns so the campus reads as a place, kept clear of pipes and buildings. */
 function Scenery() {
   const trees = useMemo(() => {
     const out: V3[] = []
@@ -312,11 +399,6 @@ function Scenery() {
       <instancedMesh ref={crown} args={[undefined, undefined, trees.length]} castShadow>
         <icosahedronGeometry args={[1.8, 1]} /><meshStandardMaterial color="#2E6B5A" roughness={0.95} />
       </instancedMesh>
-      {/* main road through the middle, with dashed centre line */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.02, 0]} receiveShadow><planeGeometry args={[80, 5]} /><meshStandardMaterial color="#B9C9D3" /></mesh>
-      {Array.from({ length: 16 }, (_, i) => (
-        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-23 + i * 5, 0.03, 0]}><planeGeometry args={[2.2, 0.25]} /><meshStandardMaterial color="#6E8593" /></mesh>
-      ))}
       {/* lawns behind the buildings */}
       {[-1, 1].map((s) => (
         <mesh key={s} rotation={[-Math.PI / 2, 0, 0]} position={[20, 0.015, s * 33]} receiveShadow>
@@ -333,10 +415,9 @@ function Scenery() {
 function CityLife() {
   const lamps = useMemo(() => {
     const out: V3[] = []
-    // one lamp either side of every road on the shared grid, plus the campus road
+    // one lamp either side of every road on the shared grid, outside the campus corridor
     for (const x of ROAD_X) for (let z = -88; z <= 88; z += 22) out.push([x - 3.2, 0, z], [x + 3.2, 0, z + 11])
     for (const z of ROAD_Z) for (let x = -88; x <= 88; x += 22) out.push([x, 0, z - 3.2], [x + 11, 0, z + 3.2])
-    for (let x = -34; x <= 60; x += 11) out.push([x, 0, -3.6], [x + 5, 0, 3.6])
     return out
   }, [])
   const hedge = useMemo(() => {
@@ -362,15 +443,10 @@ function CityLife() {
 
   return (
     <group>
-      {/* kerbs along the main road */}
-      {[-2.7, 2.7].map((z) => (
-        <mesh key={z} rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.035, z]}><planeGeometry args={[80, 0.5]} /><meshStandardMaterial color="#7C93A0" /></mesh>
-      ))}
-      {/* a second street crossing the campus, with its own markings */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.021, 0]}><planeGeometry args={[80, 4.4]} /><meshStandardMaterial color="#8299A6" /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-26, 0.022, 0]}><planeGeometry args={[4.4, 66]} /><meshStandardMaterial color="#8299A6" /></mesh>
-      {Array.from({ length: 12 }, (_, i) => (
-        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-26, 0.04, -30 + i * 5.4]}><planeGeometry args={[0.25, 2.2]} /><meshStandardMaterial color="#6E8593" /></mesh>
+      {/* Retain the perpendicular access road; the central corridor is lawn. */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-26, 0.022, 7.5]}><planeGeometry args={[4.4, 51]} /><meshStandardMaterial color="#8299A6" /></mesh>
+      {Array.from({ length: 9 }, (_, i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-26, 0.04, -15 + i * 5.4]}><planeGeometry args={[0.25, 2.2]} /><meshStandardMaterial color="#6E8593" /></mesh>
       ))}
       {/* street lamps: pole instanced, head emissive so it glows at night */}
       <instancedMesh ref={lampRef} args={[undefined, undefined, lamps.length]}>

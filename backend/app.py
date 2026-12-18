@@ -148,6 +148,7 @@ class Twin:
 
     def message(self, ts, r, new, acts):
         return dict(sim_time=iso(ts), speed=self.speed, paused=self.paused, readings=r,
+                    physical_readings=dict(self.sim.truth.get("true", {})),
                     valves=dict(self.sim.valves), pump="ON" if self.sim.pump_on else "OFF",
                     new_alerts=[public(a) for a in new], new_actions=[action_json(a) for a in acts],
                     open_alerts=[public(a) for a in self.brain.open.values()],
