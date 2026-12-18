@@ -203,3 +203,65 @@ Hover a part for its name; click it for pins, a short explanation and the live r
 
 Pins in the combined wiring: flow 27, pressure 32 (moved from 34, which now reads TDS), TDS 34, turbidity 35,
 DS18B20 4, line-valve relay 26, source-valve relay 25. The Wokwi sketch still uses the single-box pins.
+
+### Two supply network views
+
+Overview has two explicitly separate networks:
+
+- **Area network** restores the original pump → zones → buildings schematic.
+  It reads live physical state and exposes pump, zone-valve and selected-inlet
+  controls. Detailed building diagnostics stay behind Inspect connection.
+- **City network** is a read-only synthetic planning model with over 2,400 junctions,
+  3,100 pipes and two reservoirs. Its neighbourhoods use unequal street blocks,
+  different local bearings, loops and cul-de-sacs rather than a warped grid. It supports pan/zoom, pipe selection (including a
+  keyboard-accessible selector) and velocity colouring. It is not the campus
+  network relabelled as a city, and it does not claim surveyed GIS or municipal
+  telemetry. Source heads and junction demands are synthetic; a linear
+  steady-state conductance model solves junction conservation, and velocity is
+  derived from flow and diameter. A calibrated city deployment still requires
+  real GIS, elevations, demands and a validated hydraulic model.
+
+Usage patterns and forecast charts use consistent system typography, muted solid
+colours and lighter axes. Long tables, findings and system summaries are expandable.
+Existing analytics data and forecast calculations are unchanged.
+
+New installs default to the light theme; saved preferences remain respected.
+
+Pipeline faults now reduce downstream delivery using a bounded demonstrator model:
+`remaining capacity = max(0, 1 - damage L/min / segment design L/min)`.
+Trunk, zone and service factors compound along a route. Measured upstream meters
+still include leaked water; `physical_readings.B*` reports delivered tank inflow,
+so the area map and delivery bars do not misrepresent escaped water as delivery.
+This is not a pressure-driven hydraulic solver.
+
+Repairing a fault (or marking its detected incident fixed) removes the source,
+resolves matching incidents and releases only its automatically owned isolation.
+Manual closures, other active damage and the separate quality interlock remain in
+force. Fault expiry uses the same repair handling. Commands refresh the physical
+snapshot immediately, even when paused, without advancing the clock, consuming tank
+water or rewriting sensor history.
+
+Run repair regressions from `backend/` with:
+`python -m unittest test_flow_repair.py test_quality.py test_regressions.py`.
+
+City planning-model checks (Node 22+):
+`node --experimental-strip-types --test frontend/tests/cityModel.test.ts`.
+These verify connectivity, reproducibility, finite values, diameter-derived
+velocities and per-junction/global conservation.
+
+### Tank inlet states and forecast display
+
+An inlet can correctly read zero while its building consumes stored tank water.
+Automatic float control closes refilling at 95% and restarts at 80%. The area map
+now distinguishes **Tank/Idle**, **Refilling**, **Isolated**, and **No delivery**;
+usage remains separately labelled. Selecting a connection exposes **Refill now**
+(`POST /api/buildings/{id}/refill`) for an early top-up below 95%. It requests flow,
+not an instant volume change, and cannot override a closed route or quality lock.
+
+Forecast profiles now blend recency-weighted day-of-week/hour observations with a
+weekday/weekend fallback and a bounded daily trend. No random noise is added to
+make forecasts appear different. The default chart shows 24h actual + 48h forecast;
+a separate seven-day view uses complete rolling 24-hour volume bins. Forecast
+polling follows the accelerated demo more closely (2 seconds rather than 30).
+
+Additional checks: `python -m unittest test_forecast_refill.py` from `backend/`.
