@@ -501,11 +501,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, [role='button']
 .hw-drawer h2, .hw-drawer li { color: #3c573c; }
 .hw-tools button { color: #273730; }
 
-/* day / night dial (bottom centre of the 3D views) */
-.daynight { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); z-index: 35; width: 280px; pointer-events: none; user-select: none; text-align: center; }
-.daynight svg { width: 100%; display: block; pointer-events: auto; overflow: visible; }
-.dn-time { margin-top: -10px; font-variant-numeric: tabular-nums; color: var(--text-2); font-size: 12px; display: flex; gap: 8px; justify-content: center; }
-.dn-time span { color: var(--muted); }
-.tag .tk { height: 4px; width: 96px; margin: 4px 0 3px; background: rgba(255,255,255,.14); border-radius: 2px; overflow: hidden; }
-.tag .tk i { display: block; height: 100%; background: #4BA3FF; border-radius: 2px; transition: width .4s; }
-.tag u { text-decoration: none; margin-left: 4px; } .tag u.fill { color: #3DD68C; } .tag u.drain { color: #F5B544; } .tag u.full, .tag u.idle, .tag u.wait { color: #9AA1AB; }
+/* day / night dial: docked to the bottom edge of the 3D views */
+.daynight { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); z-index: 35; width: 380px; pointer-events: none; user-select: none; }
+.daynight svg { width: 100%; display: block; pointer-events: auto; overflow: visible; filter: drop-shadow(0 -6px 18px rgba(0,0,0,.28)); }
+@media (max-width: 1100px) { .daynight { display: none; } }

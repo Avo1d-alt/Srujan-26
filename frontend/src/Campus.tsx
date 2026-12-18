@@ -8,6 +8,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { COLORS, alertMap, along, layout, pathLength, type Node, type Pipe, type V3 } from './layout'
 import { live, type Building, type Network } from './live'
+import { shared } from './daytime'
 
 const val = (id?: string) => (id ? live.msg?.physical_readings?.[id] ?? live.msg?.readings[id] ?? 0 : 0) || 0
 const alerts = () => alertMap(live.msg?.open_alerts ?? [])
@@ -533,6 +534,11 @@ function CityLife() {
   }, [])
   const lampRef = useRef<THREE.InstancedMesh>(null!)
   const headRef = useRef<THREE.InstancedMesh>(null!)
+  const headMat = useRef<THREE.MeshStandardMaterial>(null!)
+  useFrame(() => {     // street lamps warm up and glow as it gets dark
+    headMat.current.emissiveIntensity = 0.25 + 2.6 * shared.night
+    headMat.current.emissive.set(shared.night > 0.4 ? '#ffd58a' : '#9FE0F5')
+  })
   const hedgeRef = useRef<THREE.InstancedMesh>(null!)
   useEffect(() => {
     const m = new THREE.Matrix4()
@@ -558,7 +564,7 @@ function CityLife() {
         <cylinderGeometry args={[0.07, 0.09, 4.2, 6]} /><meshStandardMaterial color="#7B93A2" />
       </instancedMesh>
       <instancedMesh ref={headRef} args={[undefined, undefined, lamps.length]}>
-        <boxGeometry args={[0.5, 0.16, 0.3]} /><meshStandardMaterial color="#D6EFFA" emissive="#9FE0F5" emissiveIntensity={0.7} toneMapped={false} />
+        <boxGeometry args={[0.5, 0.16, 0.3]} /><meshStandardMaterial ref={headMat} color="#D6EFFA" emissive="#9FE0F5" emissiveIntensity={0.7} toneMapped={false} />
       </instancedMesh>
       {/* hedges bounding the lawns */}
       <instancedMesh ref={hedgeRef} args={[undefined, undefined, hedge.length]} castShadow>
