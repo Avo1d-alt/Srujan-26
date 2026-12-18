@@ -15,6 +15,7 @@ export type Action = { id: number; ts: string; alert_id: number | null; action: 
 export type Msg = {
   quality?: Omit<QualityState, 'history'>
   sim_time: string; speed: number; paused: boolean
+  physical_readings?: Record<string, number>
   readings: Record<string, number | null>
   valves: Record<string, 'OPEN' | 'CLOSED'>; pump: 'ON' | 'OFF'
   new_alerts: Alert[]; new_actions: Action[]; open_alerts: Alert[]; faults: Fault[]

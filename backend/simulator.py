@@ -65,7 +65,7 @@ class Simulator:
         self.valves = {v: "OPEN" for v in N.VALVES}
         self.pump_on = True
         self.quality_open = True
-        self.supply_limit, self.fair = None, False   # limit = fraction of campus average demand (M4 fair supply)
+        self.supply_limit, self.fair = None, True   # limit = fraction of campus average demand (M4 fair supply)
         self.recent_use = {b["id"]: b["mean_lpm"] for b in N.BUILDINGS}   # 1-day moving average of demand
         self.active, self.log = [], []           # active faults / every fault ever (ground truth)
         self._next_id, self._held = 1, {}
