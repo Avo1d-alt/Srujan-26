@@ -12,6 +12,7 @@ import {
   type Alert, type Building, type Msg, type Network,
 } from './live'
 import { Icon } from './Icon'
+import { MlForecast } from './MlForecast'
 import { NetworkMap } from './NetworkMap'
 import { useTheme, type Palette } from './prefs'
 import { printReport } from './report'
@@ -422,6 +423,7 @@ function ForecastTab({ net }: { net: Network }) {
         )}
       </div>
       <Recs limit={8} />
+      <MlForecast />
     </div>
   )
 }
