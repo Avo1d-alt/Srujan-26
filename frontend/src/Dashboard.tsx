@@ -259,6 +259,7 @@ export function Dashboard({ net }: { net: Network }) {
   const name = net.buildings.find((b) => b.id === sel)?.name ?? ''
   return (
     <div className="dash">
+      <div className="dash-waves" aria-hidden="true" />
       <Kpis />
       <div className="dash-body">
         <aside className="rail">

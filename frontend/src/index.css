@@ -63,10 +63,17 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .toast { margin: 8px 0 0; color: #9fe3c9; }
 
 /* dashboard */
-.dash { z-index: 20; position: absolute; top: 76px; left: 12px; right: 344px; bottom: 190px; overflow: auto; background: radial-gradient(120% 55% at 50% 108%, rgba(61,155,255,.10) 0%, rgba(61,155,255,0) 62%), linear-gradient(180deg, #0B1F2E 0%, #F4F1E8 48%, #E9F1F8 100%); border-radius: 16px; display: flex; flex-direction: column; gap: 10px;
+.dash { z-index: 20; position: absolute; top: 76px; left: 12px; right: 344px; bottom: 190px; overflow: auto; background: radial-gradient(120% 55% at 50% 108%, rgba(111,211,242,.10) 0%, rgba(111,211,242,0) 62%), linear-gradient(180deg, #0B1F2E 0%, #0E2735 52%, #0A1A26 100%); border-radius: 16px; display: flex; flex-direction: column; gap: 10px;
   padding-bottom: 230px; }
 .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
-.kpi-card { background: #10293A; border-radius: 14px; padding: 12px 16px; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.kpi-card { position: relative; overflow: hidden; border-radius: 14px; padding: 14px 16px 13px;
+  background: linear-gradient(180deg, #16394D 0%, #10293A 62%, #0D2231 100%);
+  border: 1px solid rgba(232,242,248,.10);
+  box-shadow: 0 6px 18px rgba(0,0,0,.38), inset 0 1px 0 rgba(232,242,248,.06); }
+.kpi-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 2px;
+  background: linear-gradient(90deg, rgba(111,211,242,0) 0%, #6FD3F2 40%, rgba(111,211,242,0) 100%); }
+.kpi-card.good::before { background: linear-gradient(90deg, rgba(63,211,190,0) 0%, #3FD3BE 40%, rgba(63,211,190,0) 100%); }
+.kpi-card.bad::before { background: linear-gradient(90deg, rgba(255,107,90,0) 0%, #FF6B5A 40%, rgba(255,107,90,0) 100%); }
 .kpi-card small { display: block; color: #8FA9BC; font-size: 11px; letter-spacing: .02em; } .kpi-card b { font-size: 34px; line-height: 1.1; font-weight: 700; }
 .kpi-card.good b { color: #3FD3BE; } .kpi-card.bad b { color: #FF6B5A; }
 .cards { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
@@ -82,8 +89,8 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .tank i { position: absolute; inset: 0 auto 0 0; } .tank span { position: relative; padding-left: 6px; line-height: 16px; }
 .served { color: #c0353a; font-size: 11px; }
 .row { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; } .row.three { grid-template-columns: 1.3fr 1fr 1fr; }
-.panel { background: #10293A; border-radius: 12px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.35); min-width: 0; }
-.panel h3 { margin: 0 0 6px; font-size: 14px; } .panel h3 small { font-weight: 400; color: #8FA9BC; font-size: 11px; margin-left: 6px; }
+.panel { background: #0D2130; border: 1px solid rgba(232,242,248,.07); border-radius: 12px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.30); min-width: 0; }
+.panel h3 { color: #C7DAE6; font-weight: 600; margin: 0 0 6px; font-size: 14px; } .panel h3 small { font-weight: 400; color: #8FA9BC; font-size: 11px; margin-left: 6px; }
 .phead { display: flex; justify-content: space-between; align-items: center; } .sub { color: #8FA9BC; font-size: 11px; margin: 4px 0; }
 .seg button { border: 0; background: #16394D; padding: 4px 9px; font: inherit; font-size: 11px; cursor: pointer; }
 .seg button:first-child { border-radius: 7px 0 0 7px; } .seg button:last-child { border-radius: 0 7px 7px 0; } .seg button.on { background: #6FD3F2; color: #06121A; }
@@ -195,3 +202,18 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
   background-size: 520px 150px; opacity: .07;
 }
 .dash > * { position: relative; z-index: 1; }
+
+@keyframes waveDrift { from { background-position: 0 100%; } to { background-position: -1200px 100%; } }
+@media (prefers-reduced-motion: reduce) { .dash::after { animation: none; } }
+
+/* Slow water bands across the bottom of the screen in the dashboard view. They
+   sit under the panels and above the 3D canvas, so they read as the water the
+   campus is standing on. Decoration only: low opacity, off when motion is reduced. */
+.dash-waves {
+  position: fixed; left: 0; right: 0; bottom: 0; height: 240px; pointer-events: none; z-index: 1;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='1400' height='240' viewBox='0 0 1400 240'><path d='M0 130 C 175 84, 350 176, 525 130 S 875 84, 1050 130 S 1300 176, 1400 130 L1400 240 L0 240 Z' fill='%236FD3F2' opacity='0.6'/><path d='M0 176 C 233 132, 466 220, 700 176 S 1166 132, 1400 176 L1400 240 L0 240 Z' fill='%233FD3BE' opacity='0.4'/></svg>");
+  background-repeat: repeat-x; background-size: 1400px 240px; background-position: 0 100%;
+  opacity: .16; animation: waveDrift 80s linear infinite;
+}
+@keyframes waveDrift { from { background-position: 0 100%; } to { background-position: -1400px 100%; } }
+@media (prefers-reduced-motion: reduce) { .dash-waves { animation: none; } }
