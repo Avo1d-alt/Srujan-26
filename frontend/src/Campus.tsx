@@ -464,6 +464,41 @@ function Clouds() {
   )
 }
 
+
+/** A planted garden on the north-east corner: lawn, hedge border, paths and trees. */
+function Garden() {
+  const trees = useMemo(() => {
+    const out: V3[] = []
+    let seed = 53
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    for (let i = 0; i < 14; i++) out.push([46 + rnd() * 30, 0, -50 + rnd() * 18])
+    return out
+  }, [])
+  const ref = useRef<THREE.InstancedMesh>(null!)
+  useEffect(() => {
+    const m = new THREE.Matrix4()
+    trees.forEach((p, i) => ref.current.setMatrixAt(i, m.makeTranslation(p[0], 2.4, p[2])))
+    ref.current.instanceMatrix.needsUpdate = true
+  }, [trees])
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.02, -41]} receiveShadow>
+        <planeGeometry args={[40, 26]} /><meshStandardMaterial color="#5E9E6A" />
+      </mesh>
+      {/* paths crossing the garden */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.03, -41]}><planeGeometry args={[40, 2.2]} /><meshStandardMaterial color="#CFD9DF" /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.031, -41]}><planeGeometry args={[2.2, 26]} /><meshStandardMaterial color="#CFD9DF" /></mesh>
+      {/* hedge border */}
+      {[[40, -41, 1.2, 26], [80, -41, 1.2, 26], [60, -54, 40, 1.2], [60, -28, 40, 1.2]].map(([x, z, w, d], i) => (
+        <mesh key={i} position={[x, 0.5, z]} castShadow><boxGeometry args={[w, 1, d]} /><meshStandardMaterial color="#2F6B52" /></mesh>
+      ))}
+      <instancedMesh ref={ref} args={[undefined, undefined, trees.length]} castShadow>
+        <icosahedronGeometry args={[1.8, 0]} /><meshStandardMaterial color="#2E6B5A" flatShading />
+      </instancedMesh>
+    </group>
+  )
+}
+
 /** One of the real campus building models, reused as a city block, so the
  *  surroundings look like the same world rather than grey filler. */
 function DummyModel({ url, spots }: { url: string; spots: { p: V3; rot: number; k: number }[] }) {
@@ -494,14 +529,19 @@ function OuterCity() {
     const spots: { p: V3; rot: number; k: number }[] = []
     // planned grid: blocks sit on the street grid with a fixed setback, and every
     // one is turned to face its street, so the city reads as laid out, not scattered
-    const add = (x: number, z: number) => spots.push({
+    // alignment is systematic, never random: blocks on the east-west rows all face
+    // the same way, blocks on the north-south columns face the other way, so every
+    // street has a consistent frontage instead of a jumble of angles
+    const add = (x: number, z: number, rot = 0) => spots.push({
       p: [Math.round(x / 15) * 15, 0, Math.round(z / 15) * 15],
-      rot: (Math.floor(rnd() * 4) * Math.PI) / 2,
+      rot,
       k: 9 + rnd() * 4,
     })
     for (let x = -74; x <= 86; x += 15) { add(x, -60); add(x, 64) }
-    for (let z = -44; z <= 50; z += 15) { add(-84, z); add(98, z) }
-    add(-58, 38); add(-40, 44); add(70, -40); add(84, 30); add(-66, -20); add(36, 50); add(-46, -46); add(60, 56)
+    for (let z = -44; z <= 50; z += 15) { add(-84, z, Math.PI / 2); add(98, z, Math.PI / 2) }
+    add(-58, 38); add(-40, 44); add(84, 30); add(36, 50); add(60, 56)
+    // blocks filling the gaps he circled on the west side
+    add(-90, 8, Math.PI / 2); add(-90, 26, Math.PI / 2); add(-72, 20, Math.PI / 2)
     const names = ['building-j', 'building-l', 'building-e', 'building-k', 'building-i', 'building-h']
     return names.map((n, i) => ({ url: n, spots: spots.filter((_, j) => j % names.length === i) }))
   }, [])
@@ -510,6 +550,11 @@ function OuterCity() {
       {/* ring road */}
       {[[0, -54, 190, 5], [0, 58, 190, 5], [-78, 2, 5, 117], [94, 2, 5, 117]].map(([x, z, w, d], i) => (
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.018, z]}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#8299A6" /></mesh>
+      ))}
+      {/* connector street through the empty ground north of the campus */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-30, 0.019, -46]}><planeGeometry args={[110, 4]} /><meshStandardMaterial color="#8299A6" /></mesh>
+      {Array.from({ length: 7 }, (_, i) => (
+        <mesh key={`cn${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[-74 + i * 16, 0.032, -46]}><planeGeometry args={[6, 0.22]} /><meshStandardMaterial color="#6E8593" /></mesh>
       ))}
       {/* streets cutting the blocks into a grid */}
       {[[0, -36, 190, 4], [0, 40, 190, 4]].map(([x, z, w, d], i) => (
@@ -554,6 +599,7 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
       <Scenery />
       <CityLife />
       <OuterCity />
+      <Garden />
       <Clouds />
       <Faults pipes={lay.pipes} buildings={net.buildings} />
     </group>
