@@ -63,7 +63,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .toast { margin: 8px 0 0; color: #9fe3c9; }
 
 /* dashboard */
-.dash { z-index: 20; position: absolute; top: 76px; left: 12px; right: 344px; bottom: 190px; overflow: auto; display: flex; flex-direction: column; gap: 10px;
+.dash { z-index: 20; position: absolute; top: 76px; left: 12px; right: 344px; bottom: 190px; overflow: auto; background: radial-gradient(120% 55% at 50% 108%, rgba(61,155,255,.10) 0%, rgba(61,155,255,0) 62%), linear-gradient(180deg, #F6EFE4 0%, #F4F1E8 48%, #E9F1F8 100%); border-radius: 16px; display: flex; flex-direction: column; gap: 10px;
   padding-bottom: 230px; }
 .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .kpi-card { background: #fff; border-radius: 12px; padding: 9px 12px; box-shadow: 0 2px 10px rgba(60, 40, 20, .06); }
@@ -186,3 +186,12 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
   .bal.hot .bal-track > i { animation: none; }
   .tank > i, .bal-track > i { transition: none; }
 }
+
+/* Faint water contours behind the dashboard content. Kept under 5% so the
+   white cards and their numbers stay the loudest thing on screen. */
+.dash::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='520' height='150' viewBox='0 0 520 150'><g fill='none' stroke='%233D9BFF' stroke-width='1.1' opacity='0.5'><path d='M0 40 Q 65 18 130 40 T 260 40 T 390 40 T 520 40'/><path d='M0 70 Q 65 48 130 70 T 260 70 T 390 70 T 520 70'/><path d='M0 100 Q 65 78 130 100 T 260 100 T 390 100 T 520 100'/></g></svg>");
+  background-size: 520px 150px; opacity: .07;
+}
+.dash > * { position: relative; z-index: 1; }
