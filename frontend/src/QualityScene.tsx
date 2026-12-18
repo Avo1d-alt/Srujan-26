@@ -49,7 +49,7 @@ export function Model({ file, size }: { file: string; size: number }) {
   return <primitive object={object} />
 }
 
-function Module({ at, title, turbidity = false }: { at: V3; title: string; turbidity?: boolean }) {
+export function Module({ at, title, turbidity = false }: { at: V3; title: string; turbidity?: boolean }) {
   return <group position={at}>
     <Box at={[0, .05, 0]} size={[2.4, .1, 1.7]} color="#27638a" />
     {[-1, 1].map((x) => [-.64, .64].map((z) => <mesh key={`${x}${z}`} position={[x, .112, z]} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[.045, .09, 16]} /><meshStandardMaterial color="#c8b97d" metalness={.6} roughness={.3} /></mesh>))}
@@ -99,7 +99,7 @@ export function Solenoid({ closed, running }: { closed: boolean; running: boolea
   </group>
 }
 
-function WaterTank({ q, running }: { q: QualityState; running: boolean }) {
+export function WaterTank({ q, running }: { q: QualityState; running: boolean }) {
   const particles = useRef<THREE.Group>(null!); const t = useRef(0)
   const muddy = (q.reading.turbidity_ntu ?? 0) > q.limits.turbidity_ntu
   useFrame((_, dt) => { if (running) t.current += dt; particles.current.rotation.y = t.current * .09 })

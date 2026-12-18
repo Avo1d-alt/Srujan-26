@@ -10,8 +10,9 @@ import { SceneBoundary } from './SceneBoundary'
 import { Box, Cylinder, Model, Solenoid } from './QualityScene'
 import { COLORS, type Node, type V3 } from './layout'
 import { live, useLive } from './live'
+import { DEVICE_INFO } from './qualityTypes'
 
-const val = (id?: string) => (id ? live.msg?.readings[id] ?? 0 : 0) || 0
+export const val = (id?: string) => (id ? live.msg?.readings[id] ?? 0 : 0) || 0
 const PIPE_Z = -2.6
 const PIPE_Y = 0.6
 
@@ -28,8 +29,8 @@ function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => 
 const hw = { sel: null as string | null, hover: null as string | null }
 let snap = { ...hw }
 const subs = new Set<() => void>()
-function setHw(p: Partial<typeof hw>) { Object.assign(hw, p); snap = { ...hw }; subs.forEach((f) => f()) }
-const useHw = () => useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb) } }, () => snap)
+export function setHw(p: Partial<typeof hw>) { Object.assign(hw, p); snap = { ...hw }; subs.forEach((f) => f()) }
+export const useHw = () => useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb) } }, () => snap)
 
 type PartInfo = { id: string; title: string; color: string; at: V3; text: string; how: string; pin: string; live: (n: Node) => string; level?: boolean }
 const f1 = (x: number) => x.toFixed(1)
@@ -63,10 +64,20 @@ const PARTS: PartInfo[] = [
     how: 'Waterproof ultrasonic probe. distance = echo time × 343 m/s ÷ 2. ECHO is 5 V, so a divider drops it to 3.3 V.', pin: 'TRIG 5 · ECHO 18',
     live: (n) => `${val(n.level).toFixed(0)} % full` },
 ]
-const info = (id: string) => PARTS.find((p) => p.id === id)!
+const qd = (id: string, key: string, color: string, readout: () => string): PartInfo => ({ id, title: DEVICE_INFO[key].title, pin: DEVICE_INFO[key].pin, text: DEVICE_INFO[key].text, how: '', color, at: [0, 0, 0], live: readout })
+const qr = () => live.msg?.quality?.reading
+PARTS.push(
+  qd('tds', 'tds', COLORS.analog, () => `${qr()?.tds_ppm ?? '–'} ppm`),
+  qd('turbidity', 'turbidity', COLORS.analog, () => `${qr()?.turbidity_ntu ?? '–'} NTU`),
+  qd('temperature', 'temperature', COLORS.signal, () => `${qr()?.temperature_c ?? '–'} °C`),
+  qd('qvalve', 'valve', COLORS.power, () => live.msg?.quality?.valve ?? '–'),
+  qd('qrelay', 'relay', COLORS.i2c, () => `valve ${live.msg?.quality?.valve ?? '–'}`),
+)
+
+export const info = (id: string) => PARTS.find((p) => p.id === id)!
 
 /** Wraps one part: hover glow box and click to focus. */
-function Part({ id, children }: { id: string; children: React.ReactNode }) {
+export function Part({ id, children }: { id: string; children: React.ReactNode }) {
   const s = useHw()
   const g = useRef<THREE.Group>(null!)
   const inner = useRef<THREE.Group>(null!)
@@ -155,7 +166,7 @@ export function Fitted({ file, size, rot = NO_ROT, flat, anchor, onAnchor, fallb
 }
 
 /** H1 ESP32 DevKit V1: the brain of the box. LED blinks on every packet sent. */
-function Esp32() {
+export function Esp32({ at = [-1.5, 0, 1.1] }: { at?: V3 }) {
   const led = useRef<THREE.MeshStandardMaterial>(null!)
   const glow = useRef<THREE.PointLight>(null!)
   const seen = useRef(0)
@@ -165,7 +176,7 @@ function Esp32() {
     glow.current.intensity = Math.max(0, glow.current.intensity - dt * 14)
   })
   return (
-    <group position={[-1.5, 0, 1.1]}>
+    <group position={at}>
       <SceneBoundary fallback={<Box at={[0, 0.1, 0]} size={[3, 0.15, 1.5]} color="#2d4035" />}><Suspense fallback={null}><Model file="esp32" size={3.8} /></Suspense></SceneBoundary>
       <mesh position={[-1.35, 0.25, 0.1]}><sphereGeometry args={[0.06, 12, 12]} /><meshStandardMaterial ref={led} color="#3D9BFF" emissive="#3D9BFF" toneMapped={false} /></mesh>
       <pointLight ref={glow} position={[-1.35, 0.9, 0.1]} color="#3D9BFF" distance={4} intensity={0} />
@@ -175,7 +186,7 @@ function Esp32() {
 
 
 /** The little water pipe through the box: flow sensor → pressure tee → solenoid valve. Dots = water. */
-function MiniPipe({ node }: { node: Node }) {
+export function MiniPipe({ node }: { node: Node }) {
   const dots = useRef<THREE.InstancedMesh>(null!)
   const phase = useRef(0)
   const m4 = useMemo(() => new THREE.Matrix4(), [])
@@ -227,7 +238,7 @@ function Stub({ from, to, color }: { from: V3; to: V3; color: string }) {
 }
 
 /** H2 YF-S201: clear cutaway body so you can see the turbine; each turn = a pulse on the yellow wire. */
-function FlowSensor({ node }: { node: Node }) {
+export function FlowSensor({ node }: { node: Node }) {
   const turbine = useRef<THREE.Group>(null!)
   const sticker = useMemo(() => canvasTex(512, 256, (c) => {
     c.fillStyle = '#eceae2'; c.fillRect(0, 0, 512, 256); c.fillStyle = '#17212b'
@@ -264,7 +275,7 @@ function FlowSensor({ node }: { node: Node }) {
 }
 
 /** H4 pressure transducer on a brass tee, with a dial gauge whose needle drops on a burst. */
-function PressureSensor({ node }: { node: Node }) {
+export function PressureSensor({ node }: { node: Node }) {
   const needle = useRef<THREE.Group>(null!)
   const face = useMemo(() => canvasTex(512, 512, (c) => {
     c.fillStyle = '#fbfbf8'; c.beginPath(); c.arc(256, 256, 250, 0, Math.PI * 2); c.fill()
@@ -311,7 +322,7 @@ function PressureSensor({ node }: { node: Node }) {
 }
 
 /** H6 normally-closed 12 V solenoid valve (same model as the water-quality station). */
-function Valve({ node }: { node: Node }) {
+export function Valve({ node }: { node: Node }) {
   const m = useLive(400)
   const closed = node.valve ? m?.valves[node.valve] === 'CLOSED' : m?.pump === 'OFF'
   return <group position={[3, 0.25, PIPE_Z]}><Solenoid closed={closed} running /></group>
@@ -319,15 +330,15 @@ function Valve({ node }: { node: Node }) {
 
 
 /** H5 relay: green LED = valve open, red = closed. */
-function Relay({ node }: { node: Node }) {
+export function Relay({ node, at = [4.4, 0, 2.2], closedNow }: { node: Node; at?: V3; closedNow?: () => boolean }) {
   const relayLed = useRef<THREE.MeshStandardMaterial>(null!)
   useFrame(() => {
-    const closed = node.valve ? live.msg?.valves[node.valve] === 'CLOSED' : live.msg?.pump === 'OFF'
+    const closed = closedNow ? closedNow() : node.valve ? live.msg?.valves[node.valve] === 'CLOSED' : live.msg?.pump === 'OFF'
     relayLed.current.color.set(closed ? COLORS.alert : COLORS.ok)
     relayLed.current.emissive.set(closed ? COLORS.alert : COLORS.ok)
   })
   return (
-    <group position={[4.4, 0, 2.2]}>
+    <group position={at}>
       <SceneBoundary fallback={<Box at={[0, 0.1, 0]} size={[2.4, 0.2, 1.4]} color="#2c7be5" />}><Suspense fallback={null}><Model file="relay" size={2.4} /></Suspense></SceneBoundary>
       <mesh position={[0.8, 0.26, 0.4]}><sphereGeometry args={[0.07]} /><meshStandardMaterial ref={relayLed} color={COLORS.ok} emissive={COLORS.ok} emissiveIntensity={2} toneMapped={false} /></mesh>
     </group>
@@ -336,7 +347,7 @@ function Relay({ node }: { node: Node }) {
 
 
 /** H3 JSN-SR04T over a glass tank: sound rings go down and back; the water height is the live level. */
-function LevelSensor({ node }: { node: Node }) {
+export function LevelSensor({ node }: { node: Node }) {
   const water = useRef<THREE.Mesh>(null!)
   const rings = useRef<THREE.Group>(null!)
   useFrame(({ clock }) => {
@@ -368,7 +379,7 @@ function LevelSensor({ node }: { node: Node }) {
 }
 
 /** H8 OLED: shows the readings on site (texture redrawn each tick). */
-function Oled({ node }: { node: Node }) {
+export function Oled({ node, at = [-5, 0, 2.5], lines }: { node: Node; at?: V3; lines?: () => string[] }) {
   const cv = useMemo(() => { const c = document.createElement('canvas'); c.width = 256; c.height = 162; return c }, [])
   const tex = useMemo(() => new THREE.CanvasTexture(cv), [cv])
   const seen = useRef(-1)
@@ -376,14 +387,14 @@ function Oled({ node }: { node: Node }) {
     if (seen.current === live.tick) return
     seen.current = live.tick
     const c = cv.getContext('2d')!
-    c.fillStyle = '#102023'; c.fillRect(0, 0, 256, 162); c.fillStyle = '#a7dfc5'; c.font = 'bold 22px Consolas'
-    c.fillText(`${node.flow}  ${val(node.flow).toFixed(1)} L/min`, 10, 44)
-    c.fillText(`${val(node.pressure).toFixed(2)} bar`, 10, 86)
-    c.fillText(node.level ? `Tank ${val(node.level).toFixed(0)}%` : (live.msg?.pump === 'ON' ? 'Pump ON' : 'Pump OFF'), 10, 128)
+    c.fillStyle = '#102023'; c.fillRect(0, 0, 256, 162); c.fillStyle = '#a7dfc5'
+    const rows = lines ? lines() : [`${node.flow}  ${val(node.flow).toFixed(1)} L/min`, `${val(node.pressure).toFixed(2)} bar`, node.level ? `Tank ${val(node.level).toFixed(0)}%` : (live.msg?.pump === 'ON' ? 'Pump ON' : 'Pump OFF')]
+    c.font = `bold ${rows.length > 3 ? 20 : 22}px Consolas`
+    rows.forEach((t, i) => c.fillText(t, 10, (rows.length > 3 ? 30 : 44) + i * (rows.length > 3 ? 34 : 42)))
     tex.needsUpdate = true
   })
   return (
-    <group position={[-5, 0, 2.5]}>
+    <group position={at}>
       <Box at={[0, 0.1, 0]} size={[2.6, 0.14, 2]} color="#2d5e83" />
       <Box at={[0, 0.23, 0.1]} size={[2.2, 0.18, 1.45]} color="#162229" />
       <mesh position={[0, 0.327, 0.1]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[2.05, 1.3]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
@@ -395,7 +406,7 @@ function Oled({ node }: { node: Node }) {
 
 /** A wire with a stream of glowing dots running along it, like the signal traces in the water-quality circuit.
  *  `reverse` = the signal flows towards the ESP32 (sensors); otherwise it flows out of it (relay, screen). */
-function Current({ points, color, reverse = false, phase = 0 }: { points: V3[]; color: string; reverse?: boolean; phase?: number }) {
+export function Current({ points, color, reverse = false, phase = 0 }: { points: V3[]; color: string; reverse?: boolean; phase?: number }) {
   const key = JSON.stringify(points)
   const curve = useMemo(() => new THREE.CatmullRomCurve3((JSON.parse(key) as V3[]).map((q) => new THREE.Vector3(...q))), [key])
   const geo = useMemo(() => new THREE.TubeGeometry(curve, 48, 0.027, 7), [curve])
@@ -468,6 +479,15 @@ const WIRING = [
   ['Status LED', 'GPIO 2', COLORS.water, 'blinks on every publish'],
 ] as const
 
+// in the combined circuit the pressure sensor moves to GPIO 32, because GPIO 34 now reads the TDS probe
+const COMBINED_PINS: Record<string, string> = { pressure: 'Signal GPIO 32', qrelay: 'IN GPIO 25 · separate from the line valve relay (26)' }
+const WIRING_Q = [
+  ['TDS probe', 'GPIO 34', COLORS.analog, 'ADC1'],
+  ['Turbidity sensor', 'GPIO 35', COLORS.analog, '10k / 20k divider to 3.3 V'],
+  ['DS18B20 temperature', 'GPIO 4', COLORS.signal, '1-Wire, 4.7k pull-up'],
+  ['Source valve relay', 'GPIO 25', COLORS.i2c, 'second relay, separate from the line valve'],
+] as const
+
 /** The same box as running firmware in the Wokwi simulator (saved project link in VITE_WOKWI_URL). */
 const WOKWI_URL = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_WOKWI_URL
 function CircuitModal({ onClose }: { onClose: () => void }) {
@@ -483,13 +503,14 @@ function CircuitModal({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function HardwareOverlay({ node }: { node: Node }) {
+export function HardwareOverlay({ node, combined = false }: { node: Node; combined?: boolean }) {
   const m = useLive(400)
   const r = m?.readings ?? {}
   const packet = {
     sensor_id: node.flow, type: 'flow', node: node.label, ts: m?.sim_time, value: r[node.flow], unit: 'L/min',
     pressure_bar: r[node.pressure], ...(node.level ? { tank_pct: r[node.level] } : {}),
     valve: node.valve ? m?.valves[node.valve] : m?.pump,
+    ...(combined && m?.quality ? { water_quality: { tds_ppm: m.quality.reading.tds_ppm, turbidity_ntu: m.quality.reading.turbidity_ntu, temperature_c: m.quality.reading.temperature_c, source_valve: m.quality.valve } } : {}),
   }
   const hs = useHw()
   const [drawer, setDrawer] = useState<'packet' | 'wiring' | 'circuit' | null>(null)
@@ -505,7 +526,7 @@ export function HardwareOverlay({ node }: { node: Node }) {
           <button className="lab-dismiss" onClick={() => setHw({ sel: null })} aria-label="Close">×</button>
           <span className="lab-inspector-label">COMPONENT</span>
           <h2>{p.title}</h2>
-          <code>{p.pin}</code>
+          <code>{combined && COMBINED_PINS[p.id] ? COMBINED_PINS[p.id] : p.pin}</code>
           <p>{p.text}</p>
           <div className="lab-inspector-reading">{String(p.live(node))}</div>
         </aside>
@@ -520,7 +541,7 @@ export function HardwareOverlay({ node }: { node: Node }) {
           <header><h2>{drawer === 'packet' ? `campus/water/${node.flow}` : 'ESP32 DevKit V1 wiring'}</h2><button aria-label="Close" onClick={() => setDrawer(null)}>×</button></header>
           {drawer === 'packet'
             ? <pre>{JSON.stringify(packet, null, 2)}</pre>
-            : <ol>{WIRING.map(([what, pin, , note]) => <li key={what}><time>{pin}</time>{what} · {note}</li>)}</ol>}
+            : <ol>{(combined ? [...WIRING.map((r) => (r[0] === 'Pressure sensor' ? ([r[0], 'GPIO 32', r[2], r[3]] as const) : r)), ...WIRING_Q] : WIRING).map(([what, pin, , note]) => <li key={what}><time>{pin}</time>{what} · {note}</li>)}</ol>}
         </section>
       )}
     </div>

@@ -17,15 +17,17 @@ const Quality = lazy(() => import('./Quality').then((m) => ({ default: m.Quality
 const Campus = lazy(() => import('./Campus').then((m) => ({ default: m.Campus })))
 const Hardware = lazy(() => import('./Hardware').then((m) => ({ default: m.Hardware })))
 const HardwareOverlay = lazy(() => import('./Hardware').then((m) => ({ default: m.HardwareOverlay })))
+const Combined = lazy(() => import('./Combined').then((m) => ({ default: m.Combined })))
 const Journey = lazy(() => import('./Journey').then((m) => ({ default: m.Journey })))
 
-type View = 'campus' | 'hardware' | 'journey' | 'dashboard' | 'quality'
+type View = 'campus' | 'hardware' | 'combined' | 'journey' | 'dashboard' | 'quality'
 type SceneView = Exclude<View, 'dashboard' | 'quality'>
 const isScene = (v: View): v is SceneView => v !== 'dashboard' && v !== 'quality'
 type Cam = [number, number, number, number, number, number]
-const CAMERA: Record<'campus' | 'hardware', Cam> = {
+const CAMERA: Record<'campus' | 'hardware' | 'combined', Cam> = {
   campus: [-38, 62, 78, 2, 0, 0],
   hardware: [10, 14, 14, 0, 0.3, 0],
+  combined: [16, 22, 24, 0, 0.3, 0],
 }
 const SHORT = 700      // below this height the open chaos panel leaves too little room for the journey row
 /** The data journey is one long row of stations. Back off until the row fits in the clear part of the window
@@ -109,7 +111,7 @@ function Hud({ view, go, node, net, onAlert }: { view: View; go: (v: View) => vo
       <header className="top">
         <div className="brand"><span className="mark"><Icon name="drop" size={15} /></span><b>AquaTwin</b><span>{tr('hud.tag')}</span></div>
         <nav>
-          {(['dashboard', 'campus', 'hardware', 'journey', 'quality'] as View[]).map((v) => (
+          {(['dashboard', 'campus', 'hardware', 'quality', 'combined', 'journey'] as View[]).map((v) => (
             <button key={v} className={v === view ? 'on' : ''} onClick={() => go(v)} title="click again to re-centre the camera">
               {tr(`nav.${v}`)}{v === 'hardware' && node ? ` (${node.flow})` : ''}
             </button>
@@ -183,13 +185,14 @@ export default function App() {
         camera={{ position: [-60, 90, 110], fov: 40, near: 0.1, far: 1000 }}
         dpr={lowGpu ? 1 : [1, 1.5]}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05 }}>
-        <Lights outdoor={scene === 'campus'} bench={scene === 'hardware'} />
+        <Lights outdoor={scene === 'campus'} bench={scene === 'hardware' || scene === 'combined'} />
 
         <CameraControls ref={cam} makeDefault maxPolarAngle={Math.PI / 2.1} minDistance={2} maxDistance={220} />
         <Aim view={scene} />
         <Suspense fallback={null}>
           {net && scene === 'campus' && <Campus net={net} onOpenNode={openNode} />}
           {scene === 'hardware' && current && <Hardware node={current} />}
+          {scene === 'combined' && current && <Combined node={current} />}
           {scene === 'journey' && <Journey />}
         </Suspense>
         {!lowGpu && <EffectComposer><Bloom luminanceThreshold={0.9} intensity={0.35} mipmapBlur /></EffectComposer>}
@@ -198,6 +201,7 @@ export default function App() {
       <Hud view={view} go={go} node={view === 'hardware' ? current : null} net={net} onAlert={setDetail} />
       {detail != null && <AlertDetail id={detail} onClose={() => setDetail(null)} />}
       {view === 'hardware' && current && <Suspense fallback={null}><HardwareOverlay node={current} /></Suspense>}
+      {view === 'combined' && current && <Suspense fallback={null}><HardwareOverlay node={current} combined /></Suspense>}
       {!net && <div className="loading">Connecting to the campus network…</div>}
     </div>
   )
