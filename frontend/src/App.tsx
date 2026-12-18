@@ -10,6 +10,7 @@ import { Dashboard } from './Dashboard'
 import { SceneBoundary, webglAvailable, lowGpu } from './SceneBoundary'
 import { useT } from './i18n'
 import { Icon } from './Icon'
+import { DayNight } from './DayNight'
 import { COLORS, JOURNEY_HALF_W, journeyFreeW, layout, type Node } from './layout'
 import { live, useConnection, useLive, useNetwork, useTick, type Msg, type Network } from './live'
 
@@ -198,6 +199,7 @@ export default function App() {
         {!lowGpu && <EffectComposer><Bloom luminanceThreshold={0.9} intensity={0.35} mipmapBlur /></EffectComposer>}
         {new URLSearchParams(location.search).has('fps') && <Stats />}
       </Canvas></SceneBoundary> : !has3d && isScene(view) && <div className="scene-error"><h2>3D is disabled on this browser</h2><p>Live monitoring and controls remain available.</p><button onClick={() => go('dashboard')}>Return to dashboard</button></div>}
+      {isScene(view) && <DayNight />}
       <Hud view={view} go={go} node={view === 'hardware' ? current : null} net={net} onAlert={setDetail} />
       {detail != null && <AlertDetail id={detail} onClose={() => setDetail(null)} />}
       {view === 'hardware' && current && <Suspense fallback={null}><HardwareOverlay node={current} /></Suspense>}

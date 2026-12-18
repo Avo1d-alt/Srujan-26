@@ -119,7 +119,7 @@ class Twin:
         self.sim, self.brain, self.ins, self.recent = copy.deepcopy(self.warm)
         self.quality = QualityStation()
         self.sim.quality_open = True
-        self.speed, self.paused = 12.0, False
+        self.speed, self.paused = 2.0, False     # ticks per real second: one tick is 5 simulated minutes, so 2 = a day in 2.4 minutes (12 was an hour per second, too fast to read)
         self.pending_alerts, self.pending_actions = [], []
         self.writer.q.put(("reset", N.LIVE_START.isoformat()))
         self.last = self.message(self.sim.t, self.recent[-1][1], [], [])

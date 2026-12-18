@@ -324,6 +324,7 @@ function BuildingBlock({ b }: { b: Building }) {
   const base = useRef<Float32Array | null>(null)
   const pad = useRef<THREE.MeshStandardMaterial>(null!)
   const label = useRef<HTMLDivElement>(null!)
+  const tag = useRef({ inn: 0, use: 0, state: 'idle' as 'fill' | 'drain' | 'full' | 'idle' | 'wait', hold: 0, html: '' })
   const [x, z] = b.pos
   useFrame(({ clock }, dt) => {
     const actual = THREE.MathUtils.clamp(val('L' + b.id) / 100, 0, 1)
@@ -363,8 +364,18 @@ function BuildingBlock({ b }: { b: Building }) {
       pos.needsUpdate = true
       g.computeVertexNormals()
     }
-    if (label.current) label.current.innerHTML =
-      `<b>${b.name} · ${val('L' + b.id).toFixed(1)}%</b><span>In ${val('B' + b.id).toFixed(1)} · use ${val('C' + b.id).toFixed(1)} L/min</span>`
+    // Steady label: the level shown is the one drawn in the tank; flows are smoothed over ~2 s and the state only changes
+    // after it has held for a moment, so the text reads "filling", "draining" or "full" instead of flickering numbers.
+    const k = 1 - Math.exp(-Math.min(dt, .1) / 2)
+    const sm = tag.current
+    sm.inn += (val('B' + b.id) - sm.inn) * k
+    sm.use += (val('C' + b.id) - sm.use) * k
+    const want = !TANK_ON.has(b.id) ? 'wait' : lvl < actual - .02 || sm.inn > 1 ? 'fill' : sm.use > .5 ? 'drain' : lvl > .94 ? 'full' : 'idle'
+    if (want !== sm.state) { sm.hold += dt; if (sm.hold > 1.2) { sm.state = want; sm.hold = 0 } } else sm.hold = 0
+    const pct = Math.round(lvl * 100)
+    const word = { fill: '▲ Filling', drain: '▼ Draining', full: '● Full', idle: '● Steady', wait: '○ Waiting for water' }[sm.state]
+    const html = `<b>${b.name}</b><div class="tk"><i style="width:${pct}%"></i></div><span>${pct}% <u class="${sm.state}">${word}</u></span>`
+    if (label.current && html !== sm.html) { label.current.innerHTML = html; sm.html = html }
   })
   return (
     <group position={[x, 0, z]}>
