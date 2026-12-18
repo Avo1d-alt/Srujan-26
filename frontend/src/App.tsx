@@ -25,7 +25,7 @@ function Lights({ outdoor }: { outdoor: boolean }) {
   const { scene } = useThree()
   const amb = useRef<THREE.AmbientLight>(null!)
   const sun = useRef<THREE.DirectionalLight>(null!)
-  const c = useMemo(() => ({ day: new THREE.Color(COLORS.bg), night: new THREE.Color('#182131'), warm: new THREE.Color('#ffd9b0'),
+  const c = useMemo(() => ({ day: new THREE.Color(COLORS.bg), night: new THREE.Color('#93B0C2'), warm: new THREE.Color('#ffd9b0'),
     white: new THREE.Color('#ffffff'), bg: new THREE.Color(), cur: 1 }), [])
   useFrame((_, dt) => {
     let f = 1
@@ -38,15 +38,17 @@ function Lights({ outdoor }: { outdoor: boolean }) {
     c.bg.lerpColors(c.night, c.day, c.cur)
     scene.background = c.bg
     if (scene.fog) (scene.fog as THREE.Fog).color.copy(c.bg)
-    amb.current.intensity = 0.22 + 0.33 * c.cur
-    sun.current.intensity = 0.12 + 1.5 * c.cur
+    amb.current.intensity = 0.62 + 0.28 * c.cur
+    sun.current.intensity = 0.75 + 1.05 * c.cur
     sun.current.color.lerpColors(c.warm, c.white, c.cur)
   })
   return (
     <>
-      <fog attach="fog" args={[COLORS.bg, 140, 260]} />
+      <fog attach="fog" args={[COLORS.bg, 120, 300]} />
       <ambientLight ref={amb} intensity={0.55} />
-      <directionalLight ref={sun} position={[40, 80, 30]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]}
+      {/* sky-to-ground bounce light: this is what stops the flat, cut-out look */}
+      <hemisphereLight args={['#EAF4FA', '#8FB88F', 0.55]} />
+      <directionalLight ref={sun} position={[40, 80, 30]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}
         shadow-camera-left={-90} shadow-camera-right={90} shadow-camera-top={70} shadow-camera-bottom={-70} />
     </>
   )
@@ -118,7 +120,14 @@ export default function App() {
     <div className="app">
       {view === 'dashboard' && net && <Dashboard net={net} />}
       {/* the 3D canvas stays mounted (hidden, paused) on the dashboard: unmounting it mid-render breaks drei's labels */}
-      <Canvas frameloop={view === 'dashboard' ? 'never' : 'always'} style={{ visibility: view === 'dashboard' ? 'hidden' : 'visible' }} shadows camera={{ position: [-60, 90, 110], fov: 40, near: 0.1, far: 1000 }} dpr={[1, 2]}>
+      <Canvas
+        frameloop={view === 'dashboard' ? 'never' : 'always'}
+        style={{ visibility: view === 'dashboard' ? 'hidden' : 'visible' }}
+        shadows="soft"
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        camera={{ position: [-60, 90, 110], fov: 40, near: 0.1, far: 1000 }}
+        dpr={[1, 2]}
+        onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05 }}>
         <Lights outdoor={scene === 'campus'} />
         <Suspense fallback={null}><Environment preset="city" environmentIntensity={0.35} /></Suspense>
         <CameraControls ref={cam} makeDefault maxPolarAngle={Math.PI / 2.1} minDistance={2} maxDistance={220} />
