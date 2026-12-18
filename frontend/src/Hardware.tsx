@@ -48,7 +48,7 @@ const PARTS: PartInfo[] = [
     text: 'Measures how hard the water pushes on the pipe. A sudden drop usually means a burst.',
     how: '0.5–4.5 V analogue signal read on an ADC1 pin (ADC2 stops working while Wi-Fi is on).', pin: 'Signal GPIO 34',
     live: (n) => `${val(n.pressure).toFixed(2)} bar` },
-  { id: 'valve', title: 'Water valve · solenoid', color: COLORS.power, at: [3, 1.2, -2.6],
+  { id: 'valve', title: 'Water valve · solenoid', color: COLORS.power, at: [3, 1.5, -2.6],
     text: 'An electric tap. When the brain spots a burst it shuts this valve by itself, in seconds.',
     how: '12 V coil: powered = open, unpowered = closed (normally closed type). The relay switches the 12 V.', pin: 'via relay · GPIO 26',
     live: (n) => (n.valve ? live.msg?.valves[n.valve] : live.msg?.pump) ?? '–' },
@@ -229,73 +229,145 @@ function MiniPipe({ node }: { node: Node }) {
   )
 }
 
-/** H2 YF-S201: a turbine that spins with the water; each turn = pulses on the yellow wire. */
+const Brass = () => <meshStandardMaterial color="#c9a24a" metalness={0.9} roughness={0.3} />
+const Steel = () => <meshStandardMaterial color="#d3d8de" metalness={0.95} roughness={0.22} />
+const Black = () => <meshStandardMaterial color="#15181c" roughness={0.55} metalness={0.1} />
+const Glass = () => <meshPhysicalMaterial color="#dfeefa" transparent opacity={0.22} roughness={0.05} side={THREE.DoubleSide} depthWrite={false} />
+const ALONG_X: V3 = [0, 0, Math.PI / 2]
+
+/** hex nut / threaded barrel lying along the pipe (x axis) */
+function Fitting({ x, r, len, hex = false }: { x: number; r: number; len: number; hex?: boolean }) {
+  return (
+    <mesh position={[x, 0, 0]} rotation={ALONG_X} castShadow><cylinderGeometry args={[r, r, len, hex ? 6 : 24]} /><Brass /></mesh>
+  )
+}
+function Threads({ x, r, n = 4, gap = 0.1 }: { x: number; r: number; n?: number; gap?: number }) {
+  return <>{Array.from({ length: n }, (_, i) => (
+    <mesh key={i} position={[x + (i - (n - 1) / 2) * gap, 0, 0]} rotation={[0, Math.PI / 2, 0]}><torusGeometry args={[r, 0.03, 6, 24]} /><Brass /></mesh>
+  ))}</>
+}
+/** a short wire stub leaving a part */
+function Stub({ from, to, color }: { from: V3; to: V3; color: string }) {
+  const geo = useMemo(() => new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(...from), new THREE.Vector3((from[0] + to[0]) / 2, from[1] + 0.25, (from[2] + to[2]) / 2 + 0.1), new THREE.Vector3(...to)]), 12, 0.035, 6), [from, to])
+  return <mesh geometry={geo}><meshStandardMaterial color={color} roughness={0.5} /></mesh>
+}
+
+/** H2 YF-S201: clear cutaway body so you can see the turbine; each turn = a pulse on the yellow wire. */
 function FlowSensor({ node }: { node: Node }) {
   const turbine = useRef<THREE.Group>(null!)
+  const sticker = useMemo(() => canvasTex(512, 256, (c) => {
+    c.fillStyle = '#eceae2'; c.fillRect(0, 0, 512, 256); c.fillStyle = '#17212b'
+    c.font = 'bold 74px Arial'; c.fillText('YF-S201', 28, 96); c.font = '34px Arial'
+    c.fillText('1–30 L/min · 5–18 V', 28, 150); c.font = 'bold 40px Arial'; c.fillStyle = '#2c7be5'; c.fillText('FLOW  ➜', 28, 214)
+  }), [])
   useFrame((_, dt) => { turbine.current.rotation.x += dt * Math.min(40, val(node.flow) / 6) })
   return (
     <group position={[-5, PIPE_Y, PIPE_Z]}>
-      <mesh rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[0.62, 0.62, 2.2, 28, 1, true]} /><meshStandardMaterial color="#1b1b1b" transparent opacity={0.55} side={THREE.DoubleSide} /></mesh>
-      {[-1.4, 1.4].map((x) => <mesh key={x} position={[x, 0, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.38, 0.38, 0.6, 20]} /><meshStandardMaterial color="#222" /></mesh>)}
+      <mesh rotation={ALONG_X}><cylinderGeometry args={[0.64, 0.64, 1.7, 36, 1, true]} /><Glass /></mesh>
+      {[-0.85, 0.85].map((x) => <mesh key={x} position={[x, 0, 0]} rotation={[0, Math.PI / 2, 0]} castShadow><torusGeometry args={[0.64, 0.08, 10, 36]} /><meshStandardMaterial color="#20252c" roughness={0.5} /></mesh>)}
+      {[-1.1, 1.1].map((x) => <mesh key={x} position={[x, 0, 0]} rotation={ALONG_X} castShadow><cylinderGeometry args={[0.52, 0.52, 0.4, 28]} /><meshStandardMaterial color="#20252c" roughness={0.5} /></mesh>)}
+      <Fitting x={-1.5} r={0.5} len={0.4} hex /><Fitting x={1.5} r={0.5} len={0.4} hex />
+      <Fitting x={-1.95} r={0.34} len={0.5} /><Fitting x={1.95} r={0.34} len={0.5} />
+      <Threads x={-1.95} r={0.34} /><Threads x={1.95} r={0.34} />
+      <mesh rotation={ALONG_X}><cylinderGeometry args={[0.04, 0.04, 1.3, 8]} /><Steel /></mesh>
       <group ref={turbine}>
+        <mesh rotation={ALONG_X}><cylinderGeometry args={[0.14, 0.14, 0.32, 16]} /><meshStandardMaterial color="#c9ced4" metalness={0.8} roughness={0.3} /></mesh>
         {Array.from({ length: 6 }, (_, i) => (
           <mesh key={i} rotation={[(i * Math.PI) / 3, 0, 0]} position={[0, 0, 0]}>
-            <boxGeometry args={[0.5, 0.95, 0.06]} /><meshStandardMaterial color="#F0B53A" emissive="#F0B53A" emissiveIntensity={0.25} />
+            <boxGeometry args={[0.34, 0.98, 0.05]} /><meshStandardMaterial color="#F0B53A" emissive="#F0B53A" emissiveIntensity={0.25} roughness={0.4} />
           </mesh>
         ))}
       </group>
-      <mesh position={[0, 0.72, 0]}><boxGeometry args={[0.7, 0.3, 0.5]} /><meshStandardMaterial color="#111" /></mesh>
-      <Callout at={[-1.6, 1.6, 0]} id="flow" />
+      {/* hall-sensor cap: the part that counts the magnet passing by */}
+      <mesh position={[0, 0.74, 0]} castShadow><cylinderGeometry args={[0.2, 0.26, 0.2, 16]} /><Black /></mesh>
+      <RoundedBox args={[1, 0.46, 0.7]} radius={0.08} position={[0, 0.98, 0]} castShadow><Black /></RoundedBox>
+      <mesh position={[0, 0.98, 0.355]}><planeGeometry args={[0.92, 0.41]} /><meshBasicMaterial map={sticker} /></mesh>
+      <Stub from={[0.3, 1.2, 0]} to={[1.1, 1.4, -0.6]} color="#d94a4a" />
+      <Stub from={[0.38, 1.2, 0]} to={[1.2, 1.35, -0.7]} color="#222" />
+      <Stub from={[0.46, 1.2, 0]} to={[1.3, 1.3, -0.8]} color={COLORS.signal} />
+      <Callout at={[-1.6, 1.9, 0]} id="flow" />
     </group>
   )
 }
 
-/** H4 pressure transducer + a gauge whose needle drops on a burst. */
+/** H4 pressure transducer on a brass tee, with a dial gauge whose needle drops on a burst. */
 function PressureSensor({ node }: { node: Node }) {
   const needle = useRef<THREE.Group>(null!)
-  const face = useMemo(() => canvasTex(256, 256, (c) => {
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(128, 128, 124, 0, Math.PI * 2); c.fill()
-    c.strokeStyle = '#1f2a36'; c.lineWidth = 6; c.stroke(); c.font = 'bold 20px Arial'; c.fillStyle = '#1f2a36'
-    for (let b = 0; b <= 4; b++) { const a = (-210 + b * 60) * Math.PI / 180; c.fillText(String(b), 120 + Math.cos(a) * 90, 135 + Math.sin(a) * 90) }
-    c.font = '16px Arial'; c.fillText('bar', 112, 190)
+  const face = useMemo(() => canvasTex(512, 512, (c) => {
+    c.fillStyle = '#fbfbf8'; c.beginPath(); c.arc(256, 256, 250, 0, Math.PI * 2); c.fill()
+    const ang = (b: number) => (-210 + b * 60) * Math.PI / 180
+    c.lineWidth = 22
+    ;[[0, 0.5, '#e0a63a'], [0.5, 3.5, '#4cae6a'], [3.5, 4, '#d94a4a']].forEach(([a, z, col]) => { c.strokeStyle = col as string; c.beginPath(); c.arc(256, 256, 208, ang(a as number), ang(z as number)); c.stroke() })
+    c.strokeStyle = '#1f2a36'; c.fillStyle = '#1f2a36'; c.lineWidth = 4; c.font = 'bold 40px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'
+    for (let i = 0; i <= 20; i++) { const a = ang(i / 5), big = i % 5 === 0; c.lineWidth = big ? 5 : 2
+      c.beginPath(); c.moveTo(256 + Math.cos(a) * (big ? 168 : 180), 256 + Math.sin(a) * (big ? 168 : 180)); c.lineTo(256 + Math.cos(a) * 192, 256 + Math.sin(a) * 192); c.stroke() }
+    for (let b = 0; b <= 4; b++) c.fillText(String(b), 256 + Math.cos(ang(b)) * 130, 256 + Math.sin(ang(b)) * 130)
+    c.font = 'bold 34px Arial'; c.fillText('bar', 256, 360); c.font = '24px Arial'; c.fillText('WATER PRESSURE', 256, 400)
   }), [])
   useFrame((_, dt) => {
-    const p = Math.min(4, val(node.pressure))
-    const target = -(-210 + p * 60 + 90) * Math.PI / 180
+    const pr = Math.min(4, val(node.pressure))
+    const target = -(-210 + pr * 60 + 90) * Math.PI / 180
     needle.current.rotation.z += (target - needle.current.rotation.z) * Math.min(1, dt * 5)
   })
   return (
     <group position={[-1.8, PIPE_Y, PIPE_Z]}>
-      <mesh position={[0, 0.5, 0]}><cylinderGeometry args={[0.22, 0.22, 0.5, 6]} /><meshStandardMaterial color="#b08d57" metalness={0.8} roughness={0.3} /></mesh>
-      <mesh position={[0, 1.05, 0]} castShadow><cylinderGeometry args={[0.26, 0.26, 0.8, 24]} /><meshStandardMaterial color="#c9ced4" metalness={0.9} roughness={0.25} /></mesh>
-      <group position={[0, 2.4, 0.2]}>
-        <mesh><circleGeometry args={[0.8, 48]} /><meshStandardMaterial map={face} /></mesh>
-        <group ref={needle} position={[0, 0, 0.02]}>
-          <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.05, 0.62, 0.02]} /><meshStandardMaterial color={COLORS.alert} /></mesh>
+      {/* brass tee on the pipe, then the stainless transducer */}
+      <Fitting x={0} r={0.46} len={0.8} /><Threads x={0} r={0.46} n={5} gap={0.13} />
+      <mesh position={[0, 0.5, 0]} castShadow><cylinderGeometry args={[0.3, 0.3, 0.6, 24]} /><Brass /></mesh>
+      <mesh position={[0, 0.88, 0]} castShadow><cylinderGeometry args={[0.36, 0.36, 0.22, 6]} /><Steel /></mesh>
+      <mesh position={[0, 1.4, 0]} castShadow><cylinderGeometry args={[0.26, 0.26, 0.82, 28]} /><Steel /></mesh>
+      {[1.15, 1.4, 1.65].map((y) => <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.26, 0.018, 6, 28]} /><Steel /></mesh>)}
+      <mesh position={[0, 1.88, 0]} castShadow><sphereGeometry args={[0.26, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} /><Steel /></mesh>
+      <mesh position={[0, 2.0, 0]} castShadow><cylinderGeometry args={[0.15, 0.2, 0.25, 16]} /><Black /></mesh>
+      <Stub from={[0.1, 2.1, 0]} to={[0.8, 2.2, -0.5]} color="#d94a4a" /><Stub from={[0.04, 2.1, 0]} to={[0.8, 2.1, -0.6]} color="#222" /><Stub from={[-0.04, 2.1, 0]} to={[0.8, 2.0, -0.7]} color={COLORS.analog} />
+      {/* dial gauge on the side, linked by a thin tube */}
+      <mesh position={[0.9, 0.7, 0.3]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.06, 0.06, 1.3, 10]} /><Steel /></mesh>
+      <group position={[1.5, 1.6, 0.3]}>
+        <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.12]} castShadow><cylinderGeometry args={[0.92, 0.92, 0.3, 40]} /><Steel /></mesh>
+        <mesh position={[0, 0, 0.04]}><torusGeometry args={[0.9, 0.07, 12, 48]} /><Steel /></mesh>
+        <mesh position={[0, 0, 0.035]}><circleGeometry args={[0.84, 48]} /><meshStandardMaterial map={face} roughness={0.6} /></mesh>
+        <group ref={needle} position={[0, 0, 0.05]}>
+          <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.045, 0.72, 0.015]} /><meshStandardMaterial color={COLORS.alert} /></mesh>
+          <mesh position={[0, -0.14, 0]}><boxGeometry args={[0.07, 0.22, 0.015]} /><meshStandardMaterial color={COLORS.alert} /></mesh>
         </group>
+        <mesh position={[0, 0, 0.07]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.07, 0.07, 0.05, 16]} /><Steel /></mesh>
+        <mesh position={[0, 0, 0.1]}><circleGeometry args={[0.84, 48]} /><meshPhysicalMaterial color="#ffffff" transparent opacity={0.1} roughness={0} clearcoat={1} depthWrite={false} /></mesh>
       </group>
-      <Callout at={[0.9, 2.8, 0]} id="pressure" />
+      <Callout at={[-0.9, 2.6, 0]} id="pressure" />
     </group>
   )
 }
 
-/** H5 relay + H6 solenoid valve: the ESP32 can close the water itself. */
+/** H6 normally-closed 12 V solenoid valve: brass body, coil on top, plunger visible in a glass dome. */
 function Valve({ node }: { node: Node }) {
   const plunger = useRef<THREE.Mesh>(null!)
-  const coil = useRef<THREE.MeshStandardMaterial>(null!)
+  const ring = useRef<THREE.MeshStandardMaterial>(null!)
+  const tag = useMemo(() => canvasTex(256, 128, (c) => {
+    c.fillStyle = '#15181c'; c.fillRect(0, 0, 256, 128); c.fillStyle = '#e8e8e8'; c.font = 'bold 40px Arial'; c.textAlign = 'center'
+    c.fillText('12V DC', 128, 56); c.font = '28px Arial'; c.fillText('N/C  3W', 128, 100)
+  }), [])
   useFrame((_, dt) => {
     const closed = node.valve ? live.msg?.valves[node.valve] === 'CLOSED' : live.msg?.pump === 'OFF'
-    plunger.current.position.y += ((closed ? 0.25 : 0.75) - plunger.current.position.y) * Math.min(1, dt * 8)
-    coil.current.emissiveIntensity = closed ? 0.5 : 0
+    plunger.current.position.y += ((closed ? 1.58 : 1.82) - plunger.current.position.y) * Math.min(1, dt * 8)
+    ring.current.color.set(closed ? COLORS.alert : COLORS.ok)
+    ring.current.emissive.set(closed ? COLORS.alert : COLORS.ok)
   })
   return (
-    <group>
-      <group position={[3, PIPE_Y, PIPE_Z]}>
-        <RoundedBox args={[1.4, 0.9, 0.9]} radius={0.1} castShadow><meshStandardMaterial color="#b08d57" metalness={0.7} roughness={0.3} /></RoundedBox>
-        <mesh position={[0, 0.95, 0]} castShadow><cylinderGeometry args={[0.45, 0.45, 0.9, 24]} /><meshStandardMaterial ref={coil} color="#1d1d1d" emissive={COLORS.alert} /></mesh>
-        <mesh ref={plunger} position={[0, 0.75, 0]}><cylinderGeometry args={[0.12, 0.12, 0.6]} /><meshStandardMaterial color="#c9ced4" metalness={0.9} /></mesh>
-        <Callout at={[0.9, 1.9, 0]} id="valve" />
-      </group>
+    <group position={[3, PIPE_Y, PIPE_Z]}>
+      <RoundedBox args={[1.2, 0.8, 0.95]} radius={0.28} castShadow><Brass /></RoundedBox>
+      <Fitting x={-0.85} r={0.4} len={0.3} hex /><Fitting x={0.85} r={0.4} len={0.3} hex />
+      <Fitting x={-1.2} r={0.3} len={0.4} /><Fitting x={1.2} r={0.3} len={0.4} />
+      <Threads x={-1.2} r={0.3} n={3} /><Threads x={1.2} r={0.3} n={3} />
+      <mesh position={[0, 0.55, 0]} castShadow><cylinderGeometry args={[0.3, 0.34, 0.35, 6]} /><Brass /></mesh>
+      <mesh position={[0.3, 0.42, 0.34]} rotation={[0, 0, -Math.PI / 2]}><coneGeometry args={[0.1, 0.24, 12]} /><meshStandardMaterial color="#8a6a22" metalness={0.8} roughness={0.4} /></mesh>
+      <mesh position={[0, 1.02, 0]} castShadow><cylinderGeometry args={[0.5, 0.5, 0.82, 36]} /><meshStandardMaterial color="#14171b" roughness={0.45} metalness={0.2} /></mesh>
+      <mesh position={[0, 1.43, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.5, 0.05, 10, 36]} /><meshStandardMaterial ref={ring} color={COLORS.ok} emissive={COLORS.ok} emissiveIntensity={1.4} toneMapped={false} /></mesh>
+      <mesh position={[0, 1.02, 0.505]}><planeGeometry args={[0.62, 0.31]} /><meshBasicMaterial map={tag} /></mesh>
+      <mesh position={[0, 1.72, 0]}><cylinderGeometry args={[0.22, 0.22, 0.58, 20, 1, true]} /><Glass /></mesh>
+      <mesh position={[0, 2.02, 0]}><cylinderGeometry args={[0.24, 0.24, 0.06, 20]} /><Steel /></mesh>
+      <mesh ref={plunger} position={[0, 1.82, 0]}><cylinderGeometry args={[0.1, 0.1, 0.36, 16]} /><Steel /></mesh>
+      {[-0.12, 0.12].map((x) => <mesh key={x} position={[x, 0.92, 0.55]}><boxGeometry args={[0.06, 0.2, 0.03]} /><Brass /></mesh>)}
+      <Callout at={[0.9, 2.2, 0]} id="valve" />
     </group>
   )
 }
@@ -439,10 +511,10 @@ export function Hardware({ node }: { node: Node }) {
       <Part id="relay" lift={[0, 2.4, 0]}><Relay node={node} /></Part>
       {node.level && <Part id="level" lift={[0, 1.8, 0]}><LevelSensor node={node} /></Part>}
       <Part id="oled" lift={[0, 2.4, 0]}><Oled node={node} /></Part>
-      <Wire from={pin(-1.5, 2.05)} to={[-5, PIPE_Y + 0.85, PIPE_Z]} color={COLORS.signal} lift={1.6} />
-      <Wire from={pin(-0.5, 2.05)} to={[-1.8, PIPE_Y + 1.45, PIPE_Z]} color={COLORS.analog} lift={1.4} />
+      <Wire from={pin(-1.5, 2.05)} to={[-4.6, PIPE_Y + 1.25, PIPE_Z]} color={COLORS.signal} lift={1.6} />
+      <Wire from={pin(-0.5, 2.05)} to={[-1.7, PIPE_Y + 2.15, PIPE_Z]} color={COLORS.analog} lift={1.4} />
       <Wire from={pin(1.2, 2.05)} to={[3.8, 0.3, 1.9]} color={COLORS.i2c} lift={0.8} />
-      <Wire from={[4.2, 0.3, 1.6]} to={[3, PIPE_Y + 1.4, PIPE_Z]} color={COLORS.power} lift={1.2} />
+      <Wire from={[4.2, 0.3, 1.6]} to={[3, PIPE_Y + 0.95, PIPE_Z + 0.55]} color={COLORS.power} lift={1.2} />
       <Wire from={pin(-2.2, 2.05)} to={[-4.6, 0.25, 1.6]} color={COLORS.i2c} lift={0.6} />
       {node.level && <Wire from={pin(2.2, 2.05)} to={[5.4, 0.25, 1.8]} color={COLORS.signal} lift={0.8} />}
       {node.level && <Wire from={[5.9, 0.25, 1.8]} to={[7, 3.4, 0.6]} color={COLORS.gnd} lift={1} />}
