@@ -347,7 +347,14 @@ function Car({ at, rot = 0, color = '#2E5A6E' }: { at: V3; rot?: number; color?:
 function CityLife() {
   const lamps = useMemo(() => {
     const out: V3[] = []
+    // the campus road
     for (let x = -34; x <= 60; x += 11) out.push([x, 0, -3.6], [x + 5, 0, 3.6])
+    // the grid streets north and south of the campus
+    for (let x = -80; x <= 90; x += 16) out.push([x, 0, -34], [x + 8, 0, 42])
+    // the north-south streets
+    for (let z = -44; z <= 50; z += 16) out.push([-58, 0, z], [74, 0, z])
+    // the ring road
+    for (let x = -70; x <= 84; x += 20) out.push([x, 0, -51.5], [x + 10, 0, 55.5])
     return out
   }, [])
   const hedge = useMemo(() => {
@@ -404,6 +411,21 @@ function CityLife() {
       <Car at={[45.5, 0, -16]} color="#8FA9BC" />
       <Car at={[38.5, 0, -12]} color="#FF8A78" rot={Math.PI} />
       <Car at={[45.5, 0, -12]} color="#6E8593" rot={Math.PI} />
+      {/* traffic along the campus road, the grid streets and the ring road */}
+      <Car at={[-18, 0, -1.4]} color="#8FA9BC" />
+      <Car at={[4, 0, 1.4]} color="#3FD3BE" rot={Math.PI} />
+      <Car at={[26, 0, -1.4]} color="#F0B53A" />
+      <Car at={[52, 0, 1.4]} color="#C58BE0" rot={Math.PI} />
+      <Car at={[-46, 0, -34]} color="#6E8593" />
+      <Car at={[-10, 0, -38]} color="#FF8A78" />
+      <Car at={[30, 0, 42]} color="#8FA9BC" rot={Math.PI} />
+      <Car at={[66, 0, 38]} color="#3FD3BE" rot={Math.PI} />
+      <Car at={[-58, 0, -12]} color="#E8759A" rot={Math.PI / 2} />
+      <Car at={[-58, 0, 26]} color="#8FA9BC" rot={-Math.PI / 2} />
+      <Car at={[74, 0, -18]} color="#F0B53A" rot={Math.PI / 2} />
+      <Car at={[74, 0, 18]} color="#6E8593" rot={-Math.PI / 2} />
+      <Car at={[-30, 0, -51.5]} color="#8FA9BC" />
+      <Car at={[44, 0, 55.5]} color="#C58BE0" rot={Math.PI} />
       {/* a tanker on the road, because this is a water project */}
       <group position={[-6, 0, 0]} rotation={[0, 0, 0]}>
         <mesh position={[0, 1.15, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[1.05, 1.05, 4.6, 14]} /><meshStandardMaterial color="#6FD3F2" metalness={0.4} roughness={0.35} /></mesh>
