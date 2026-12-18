@@ -314,7 +314,7 @@ function Scenery() {
       {/* lawns behind the buildings */}
       {[-1, 1].map((s) => (
         <mesh key={s} rotation={[-Math.PI / 2, 0, 0]} position={[20, 0.015, s * 33]} receiveShadow>
-          <planeGeometry args={[70, 10]} /><meshStandardMaterial color="#7FAE86" />
+          <planeGeometry args={[70, 10]} /><meshStandardMaterial color="#6EA678" />
         </mesh>
       ))}
     </group>
@@ -465,6 +465,86 @@ function Clouds() {
 }
 
 
+
+/** Two plots kept clear of blocks so they can hold something other than more
+ *  buildings: a utility yard on the west, a sports ground on the north-east. */
+const ZONES: { x: number; z: number; w: number; d: number }[] = [
+  { x: -48, z: 16, w: 34, d: 32 },
+  { x: 68, z: -62, w: 40, d: 30 },
+]
+const inZone = (x: number, z: number) =>
+  ZONES.some((q) => Math.abs(x - q.x) < q.w / 2 + 6 && Math.abs(z - q.z) < q.d / 2 + 6)
+
+/** West plot: a working utility yard, because a water campus needs one. */
+function UtilityYard() {
+  const [cx, cz] = [-48, 16]
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.02, cz]} receiveShadow>
+        <planeGeometry args={[34, 32]} /><meshStandardMaterial color="#B4C3CD" />
+      </mesh>
+      {/* parking bays and cars */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.028, cz + 10]}><planeGeometry args={[30, 11]} /><meshStandardMaterial color="#8FA2AE" /></mesh>
+      {Array.from({ length: 6 }, (_, i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[cx - 12 + i * 5, 0.04, cz + 10]}><planeGeometry args={[0.18, 9]} /><meshStandardMaterial color="#DFE7EC" /></mesh>
+      ))}
+      <Car at={[cx - 10, 0, cz + 7]} color="#3FD3BE" />
+      <Car at={[cx - 5, 0, cz + 7]} color="#8FA9BC" />
+      <Car at={[cx + 5, 0, cz + 13]} color="#FF8A78" rot={Math.PI} />
+      <Car at={[cx + 10, 0, cz + 13]} color="#2E5A6E" rot={Math.PI} />
+      {/* two bulk storage tanks behind a low wall */}
+      {[-6, 4].map((dx, i) => (
+        <group key={i} position={[cx + dx, 0, cz - 8]}>
+          <mesh position={[0, 1.8, 0]} castShadow><cylinderGeometry args={[2.2, 2.2, 3.6, 18]} /><meshStandardMaterial color="#9FB3BF" metalness={0.3} roughness={0.5} /></mesh>
+          <mesh position={[0, 3.65, 0]}><cylinderGeometry args={[2.25, 2.25, 0.3, 18]} /><meshStandardMaterial color="#7B93A2" /></mesh>
+          <mesh position={[0, 1.8, 0]}><cylinderGeometry args={[2.24, 2.24, 1.1, 18]} /><meshStandardMaterial color="#6FD3F2" emissive="#3FD3BE" emissiveIntensity={0.2} transparent opacity={0.8} /></mesh>
+        </group>
+      ))}
+      {/* a small plant room */}
+      <mesh position={[cx + 10, 1.5, cz - 9]} castShadow><boxGeometry args={[6, 3, 5]} /><meshStandardMaterial color="#A8BAC6" /></mesh>
+      <mesh position={[cx + 10, 3.15, cz - 9]}><boxGeometry args={[6.4, 0.3, 5.4]} /><meshStandardMaterial color="#8CA0AE" /></mesh>
+      {/* bus shelter on the road edge */}
+      <group position={[cx - 14, 0, cz + 15]}>
+        <mesh position={[0, 1.3, 0]}><boxGeometry args={[4, 0.18, 2]} /><meshStandardMaterial color="#5E7684" /></mesh>
+        <mesh position={[0, 0.65, -0.85]}><boxGeometry args={[4, 1.3, 0.1]} /><meshStandardMaterial color="#BBD0DB" transparent opacity={0.6} /></mesh>
+        {[-1.8, 1.8].map((x) => <mesh key={x} position={[x, 0.65, 0.85]}><cylinderGeometry args={[0.08, 0.08, 1.3, 6]} /><meshStandardMaterial color="#5E7684" /></mesh>)}
+      </group>
+    </group>
+  )
+}
+
+/** North-east plot: a sports ground, so the campus reads as a place people use. */
+function SportsGround() {
+  const [cx, cz] = [68, -62]
+  const line = '#EAF3F7'
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.02, cz]} receiveShadow>
+        <planeGeometry args={[40, 26]} /><meshStandardMaterial color="#3F8455" />
+      </mesh>
+      {/* boundary and halfway line */}
+      {[[0, -12.4, 36, 0.25], [0, 12.4, 36, 0.25], [-17.4, 0, 0.25, 25], [17.4, 0, 0.25, 25], [0, 0, 0.25, 25]].map(([dx, dz, w, d], i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[cx + dx, 0.035, cz + dz]}><planeGeometry args={[w, d]} /><meshStandardMaterial color={line} /></mesh>
+      ))}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.035, cz]}><ringGeometry args={[4.4, 4.65, 40]} /><meshStandardMaterial color={line} /></mesh>
+      {/* goals */}
+      {[-1, 1].map((sx) => (
+        <group key={sx} position={[cx + sx * 17, 0, cz]}>
+          {[-2.2, 2.2].map((z) => <mesh key={z} position={[0, 1.2, z]}><cylinderGeometry args={[0.09, 0.09, 2.4, 6]} /><meshStandardMaterial color="#EAF3F7" /></mesh>)}
+          <mesh position={[0, 2.4, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.09, 0.09, 4.4, 6]} /><meshStandardMaterial color="#EAF3F7" /></mesh>
+        </group>
+      ))}
+      {/* floodlights at the corners */}
+      {[[-18, -13], [18, -13], [-18, 13], [18, 13]].map(([dx, dz], i) => (
+        <group key={i} position={[cx + dx, 0, cz + dz]}>
+          <mesh position={[0, 3.4, 0]}><cylinderGeometry args={[0.11, 0.14, 6.8, 6]} /><meshStandardMaterial color="#7B93A2" /></mesh>
+          <mesh position={[0, 6.9, 0]}><boxGeometry args={[1.5, 0.35, 0.7]} /><meshStandardMaterial color="#D6EFFA" emissive="#9FE0F5" emissiveIntensity={0.6} toneMapped={false} /></mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
 /** A planted garden on the north-east corner: lawn, hedge border, paths and trees. */
 function Garden() {
   const trees = useMemo(() => {
@@ -483,7 +563,7 @@ function Garden() {
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.02, -41]} receiveShadow>
-        <planeGeometry args={[40, 26]} /><meshStandardMaterial color="#5E9E6A" />
+        <planeGeometry args={[40, 26]} /><meshStandardMaterial color="#4F9463" />
       </mesh>
       {/* paths crossing the garden */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.03, -41]}><planeGeometry args={[40, 2.2]} /><meshStandardMaterial color="#CFD9DF" /></mesh>
@@ -543,7 +623,8 @@ function OuterCity() {
     // blocks filling the gaps he circled on the west side
     add(-90, 8, Math.PI / 2); add(-90, 26, Math.PI / 2); add(-72, 20, Math.PI / 2)
     const names = ['building-j', 'building-l', 'building-e', 'building-k', 'building-i', 'building-h']
-    return names.map((n, i) => ({ url: n, spots: spots.filter((_, j) => j % names.length === i) }))
+    const kept = spots.filter((sp) => !inZone(sp.p[0], sp.p[2]))
+    return names.map((n, i) => ({ url: n, spots: kept.filter((_, j) => j % names.length === i) }))
   }, [])
   return (
     <group>
@@ -600,6 +681,8 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
       <CityLife />
       <OuterCity />
       <Garden />
+      <UtilityYard />
+      <SportsGround />
       <Clouds />
       <Faults pipes={lay.pipes} buildings={net.buildings} />
     </group>
