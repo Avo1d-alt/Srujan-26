@@ -18,8 +18,11 @@ function curve(path: V3[]) {
   return c
 }
 
-/** Transparent inspection pipes: a continuous water core with advected highlights,
- * not beads floating outside an opaque tube. Flow stops with the live meter/clock. */
+const PIPE_DIAMETER = (id: string) => (id === 'T1' ? 0.1 : id.startsWith('Z') ? 0.08 : 0.05)   // metres: trunk DN100, zone headers DN80, building branches DN50 (assumed)
+const VIS_SPEED = 10      // scene units advected per (m/s) of real water velocity, so slow pipes still read as moving
+
+/** Transparent inspection pipes: a continuous water body whose texture is advected at the real
+ * velocity (Q / A), with a laminar or turbulent look from the Reynolds number. Flow stops with the live meter/clock. */
 function PipeRun({ pipe }: { pipe: Pipe }) {
   const radius = pipe.id === 'T1' ? .52 : pipe.id.startsWith('Z') ? .43 : .33
   const len = pathLength(pipe.path)
@@ -32,14 +35,8 @@ function PipeRun({ pipe }: { pipe: Pipe }) {
   }, [pipe, radius])
   useEffect(() => () => { geometry.shell.dispose(); geometry.water.dispose() }, [geometry])
   const mat = useRef<THREE.MeshStandardMaterial>(null!)
-  const uniforms = useMemo(() => ({ travel: { value: 0 }, pipeLength: { value: len }, active: { value: 0 }, tint: { value: new THREE.Color('#0879b4') } }), [len])
-  const streams = useRef<THREE.InstancedMesh>(null!)
-  const streamCount = Math.max(3, Math.ceil(len / 3.5))
-  const streamMatrix = useMemo(() => new THREE.Matrix4(), [])
-  const streamDirection = useMemo(() => new THREE.Vector3(), [])
-  const streamRotation = useMemo(() => new THREE.Quaternion(), [])
-  const streamScale = useMemo(() => new THREE.Vector3(), [])
-  const streamPosition = useMemo(() => new THREE.Vector3(), [])
+  const uniforms = useMemo(() => ({ travel: { value: 0 }, time: { value: 0 }, turb: { value: 0 }, pipeLength: { value: len }, flowOn: { value: 0 }, tint: { value: new THREE.Color('#0879b4') } }), [len])
+  const diameter = PIPE_DIAMETER(pipe.id)
   const joints = useMemo(() => {
     const out: { position: V3; rotation: THREE.Quaternion }[] = []
     for (let i = 1; i < pipe.path.length; i++) {
@@ -57,22 +54,17 @@ function PipeRun({ pipe }: { pipe: Pipe }) {
     mat.current.emissive.set(st === 'alert' ? COLORS.alert : '#000')
     mat.current.emissiveIntensity = st === 'alert' ? .3 + .2 * Math.sin(clock.elapsedTime * 6) : 0
     const flowing = Math.abs(val(pipe.flow)) > .5 && !live.msg?.paused && (!pipe.valve || live.msg?.valves[pipe.valve] !== 'CLOSED')
-    uniforms.active.value = flowing ? 1 : 0
-    if (flowing) uniforms.travel.value += Math.sign(val(pipe.flow)) * (2.5 + Math.min(Math.abs(val(pipe.flow)) / 30, 5)) * Math.min(dt, .1)
-    for (let i = 0; i < streamCount; i++) {
-      const fraction = ((i / streamCount + uniforms.travel.value / len) % 1 + 1) % 1
-      const p = along(pipe.path, fraction)
-      const next = along(pipe.path, Math.min(1, fraction + .001))
-      streamPosition.set(...p)
-      streamDirection.set(next[0] - p[0], next[1] - p[1], next[2] - p[2]).normalize()
-      streamRotation.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, streamDirection)
-      // Elongated highlights remain INSIDE the pipe bore, following each bend.
-      streamScale.set(radius * .37, .65, radius * .37)
-      streamMatrix.compose(streamPosition, streamRotation, streamScale)
-      streams.current.setMatrixAt(i, streamMatrix)
+    uniforms.flowOn.value = flowing ? 1 : 0
+    // Fluid mechanics: bulk velocity U = Q / A, Reynolds number Re = U D / nu. Below Re 2300 the flow is laminar (smooth
+    // parabolic profile, long streaks); above ~4000 it is turbulent (flat profile, eddies); in between it blends.
+    const Q = Math.abs(val(pipe.flow)) / 60000                    // m^3/s from L/min
+    const U = flowing ? Q / (Math.PI * diameter * diameter / 4) : 0   // m/s
+    const Re = (U * diameter) / 1.0e-6                            // water, ~20 C
+    uniforms.turb.value = Math.min(1, Math.max(0, (Re - 2300) / 1700))
+    if (flowing) {
+      uniforms.travel.value += Math.sign(val(pipe.flow)) * U * VIS_SPEED * Math.min(dt, .1)
+      uniforms.time.value += Math.min(dt, .1)
     }
-    streams.current.visible = Math.abs(val(pipe.flow)) > .5 && (!pipe.valve || live.msg?.valves[pipe.valve] !== 'CLOSED')
-    streams.current.instanceMatrix.needsUpdate = true
   })
   return <group>
     <mesh geometry={geometry.water}>
@@ -80,24 +72,30 @@ function PipeRun({ pipe }: { pipe: Pipe }) {
         varying vec2 vUv; varying vec3 vNormal;
         void main() { vUv=uv; vNormal=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }
       `} fragmentShader={`
-        uniform float travel; uniform float pipeLength; uniform float active; uniform vec3 tint;
+        uniform float travel; uniform float time; uniform float turb; uniform float pipeLength; uniform float flowOn; uniform vec3 tint;
         varying vec2 vUv; varying vec3 vNormal;
+        float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+          return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
         void main() {
-          float x=vUv.x*pipeLength-travel;
-          float streak=pow(.5+.5*sin(x*2.8+sin(vUv.y*19.+x)*.35),4.);
-          float fine=pow(.5+.5*sin(x*13.-vUv.y*43.),18.);
-          float light=.55+.45*abs(vNormal.z);
-          vec3 col=tint*light+vec3(.45,.85,1.)*(streak*.8+fine*.15)*active;
-          gl_FragColor=vec4(col,.78);
+          float nv = clamp(abs(vNormal.z), 0., 1.);            // 1 on the centre line, 0 at the wall
+          float r = sqrt(1. - nv * nv);                          // radial position 0..1 seen from the camera
+          // velocity profile across the bore: parabolic when laminar, flat 1/7-power law when turbulent
+          float prof = mix(2. * (1. - r * r), 1.22 * pow(max(1. - r, .001), 1. / 7.), turb);
+          float x = vUv.x * pipeLength - travel * prof;
+          float lam = n(vec2(x * .5, vUv.y * 3.)) * .7 + n(vec2(x * 1.3, vUv.y * 7.)) * .3;
+          vec2 q = vec2(x * 1.4 + 2. * n(vec2(x * .6, vUv.y * 5. + time)), vUv.y * 11. + time * 2.);
+          float eddy = n(q) * .55 + n(q * 2.3 + 7.) * .3 + n(q * 4.7 + 3.) * .15;
+          float body = smoothstep(.3, .8, mix(lam, eddy, turb));
+          float wall = smoothstep(.6, 1., r);                    // slow, darker boundary layer
+          vec3 col = tint * (.5 + .5 * nv) * (1. - .3 * wall) + vec3(.35, .75, 1.) * body * 1.05 * flowOn;
+          col += vec3(.7, .9, 1.) * pow(1. - nv, 3.) * .25;      // rim light
+          gl_FragColor = vec4(col, .86);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }
       `} />
     </mesh>
-    <instancedMesh ref={streams} args={[undefined, undefined, streamCount]} renderOrder={1}>
-      <sphereGeometry args={[1, 10, 8]} />
-      <meshBasicMaterial color="#b4f4ff" transparent opacity={.9} depthWrite={false} toneMapped={false} />
-    </instancedMesh>
     <mesh geometry={geometry.shell} renderOrder={2}>
       <meshStandardMaterial ref={mat} color="#285d7b" transparent opacity={.32} roughness={.17} metalness={.25} depthWrite={false} />
     </mesh>
@@ -108,27 +106,71 @@ function PipeRun({ pipe }: { pipe: Pipe }) {
   </group>
 }
 
-/** Water spraying out of a leak / burst (from the injected fault = what is really happening). */
+const G = 9.81
+/** Water leaving a leak or burst as continuous jets. Each jet is a real projectile path: leaves the hole at a speed set
+ *  by the leak size (v0), then x = v0 cos(a) t, y = y0 + v0 sin(a) t - g t^2 / 2 until it hits the ground. The stream is
+ *  one unbroken tube of water that breaks into drops towards the end (Rayleigh-Plateau), and a puddle spreads where it lands. */
 function Spray({ at, strength }: { at: V3; strength: number }) {
-  const ref = useRef<THREE.InstancedMesh>(null!)
-  const N = lowGpu ? 12 : 60
-  const seeds = useMemo(() => Array.from({ length: N }, (_, i) => [(i * 0.61803398875) % 1, ((i * 2.399963) % (Math.PI * 2)), 0.6 + ((i * 0.4142) % 1)]), [N])
-  const m4 = useMemo(() => new THREE.Matrix4(), [])
-  useFrame(({ clock }) => {
-    const h = 1 + Math.min(6, strength / 60)
-    seeds.forEach(([o, a, v], i) => {
-      const t = (clock.elapsedTime * v * 0.9 + o) % 1
-      const r = t * (0.6 + h * 0.25)
-      m4.makeTranslation(at[0] + Math.cos(a) * r, at[1] + h * 4 * t * (1 - t) * v, at[2] + Math.sin(a) * r)
-      ref.current.setMatrixAt(i, m4)
+  const v0 = 3 + Math.min(3.5, Math.sqrt(strength) * 0.5)            // m/s
+  const jets = useMemo(() => {
+    const n = lowGpu ? 3 : 6
+    const out = Array.from({ length: n }, (_, i) => {
+      const az = (i / n) * Math.PI * 2 + 0.4
+      const el = (58 + (i % 3) * 9) * Math.PI / 180                   // launch angle above horizontal
+      const speed = v0 * (0.85 + ((i * 0.37) % 1) * 0.3)
+      const vh = speed * Math.cos(el), vy = speed * Math.sin(el)
+      const T = (vy + Math.sqrt(vy * vy + 2 * G * Math.max(at[1], 0.1))) / G   // time until y = 0
+      const pts = Array.from({ length: 28 }, (_, k) => {
+        const t = (k / 27) * T
+        return new THREE.Vector3(at[0] + Math.cos(az) * vh * t, Math.max(0.02, at[1] + vy * t - 0.5 * G * t * t), at[2] + Math.sin(az) * vh * t)
+      })
+      return { geo: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.035 + Math.min(0.07, strength / 700), 8), land: pts[pts.length - 1] }
     })
-    ref.current.instanceMatrix.needsUpdate = true
+    return out
+  }, [at, strength, v0])
+  useEffect(() => () => jets.forEach((j) => j.geo.dispose()), [jets])
+  const uniforms = useMemo(() => ({ time: { value: 0 } }), [])
+  const puddle = useRef<THREE.Mesh>(null!)
+  const born = useRef(performance.now())
+  const centre = useMemo(() => jets.reduce((c, j) => c.add(j.land), new THREE.Vector3()).multiplyScalar(1 / jets.length), [jets])
+  useFrame((_, dt) => {
+    uniforms.time.value += dt
+    const age = (performance.now() - born.current) / 1000
+    const r = Math.min(3.2, 0.5 + 0.55 * Math.sqrt(age * Math.sqrt(strength) * 0.5))   // pool grows with the volume spilled
+    puddle.current.scale.set(r, r, r)
   })
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, N]}>
-      <sphereGeometry args={[0.13, 6, 6]} />
-      <meshStandardMaterial color="#9FE0F5" transparent opacity={0.85} emissive="#6FD3F2" emissiveIntensity={0.6} />
-    </instancedMesh>
+    <group>
+      {jets.map((j, i) => (
+        <mesh key={i} geometry={j.geo} renderOrder={3}>
+          <shaderMaterial transparent depthWrite={false} uniforms={uniforms} vertexShader={`
+            varying vec2 vUv; varying vec3 vNormal;
+            void main() { vUv = uv; vNormal = normalize(normalMatrix * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }
+          `} fragmentShader={`
+            uniform float time; varying vec2 vUv; varying vec3 vNormal;
+            float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+              return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + vec2(1., 1.)), f.x), f.y); }
+            void main() {
+              float u = vUv.x;
+              float streak = n(vec2(u * 16. - time * 7., vUv.y * 5.));
+              float breakup = smoothstep(.5, .95, u);                       // the unbroken core fragments into drops downstream
+              float drops = smoothstep(.38 + .2 * breakup, .62, n(vec2(u * 46. - time * 11., vUv.y * 4.)));
+              float alpha = mix(.88, drops * .9, breakup) * (1. - .25 * u * u);
+              float nv = abs(vNormal.z);
+              vec3 col = mix(vec3(.45, .74, .92), vec3(.92, .98, 1.), streak * .6 + (1. - nv) * .5);
+              gl_FragColor = vec4(col, alpha);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }
+          `} />
+        </mesh>
+      ))}
+      <mesh ref={puddle} position={[centre.x, 0.05, centre.z]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={2}>
+        <circleGeometry args={[1, 40]} />
+        <meshStandardMaterial color="#5fb4d6" transparent opacity={0.55} roughness={0.08} metalness={0.2} depthWrite={false} />
+      </mesh>
+    </group>
   )
 }
 
