@@ -428,6 +428,42 @@ function CityLife() {
   )
 }
 
+
+/** Low cloud banks, drifting. Flat white puffs, no shadows, cheap. */
+function Clouds() {
+  const N = 11, PUFF = 5
+  const ref = useRef<THREE.InstancedMesh>(null!)
+  const grp = useRef<THREE.Group>(null!)
+  const spots = useMemo(() => {
+    let seed = 91
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    return Array.from({ length: N }, () => ({ x: -100 + rnd() * 220, y: 38 + rnd() * 16, z: -70 + rnd() * 110, s: 3.5 + rnd() * 3.5 }))
+  }, [])
+  useEffect(() => {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion()
+    let i = 0
+    for (const c of spots) {
+      for (let k = 0; k < PUFF; k++) {
+        const a = (k / PUFF) * Math.PI * 2
+        const r = k === 0 ? 0 : c.s * (0.45 + (k % 2) * 0.18)
+        m.compose(new THREE.Vector3(c.x + Math.cos(a) * r, c.y + (k === 0 ? 0 : Math.sin(a) * 0.6), c.z + Math.sin(a) * r * 0.7),
+          q, new THREE.Vector3(c.s * (k === 0 ? 1 : 0.72), c.s * 0.5, c.s * 0.8))
+        ref.current.setMatrixAt(i++, m)
+      }
+    }
+    ref.current.instanceMatrix.needsUpdate = true
+  }, [spots])
+  useFrame((_, dt) => { if (grp.current) grp.current.position.x = ((grp.current.position.x + dt * 1.1) % 230) })
+  return (
+    <group ref={grp}>
+      <instancedMesh ref={ref} args={[undefined, undefined, N * PUFF]}>
+        <icosahedronGeometry args={[1, 1]} />
+        <meshStandardMaterial color="#F4FAFD" emissive="#DCEBF3" emissiveIntensity={0.35} roughness={1} transparent opacity={0.75} flatShading />
+      </instancedMesh>
+    </group>
+  )
+}
+
 /** The city around the campus: ring road, blocks and unlabelled buildings.
  *  None of this carries data. It exists so the campus sits inside a place
  *  instead of floating on an empty plane. Instanced, no shadows. */
@@ -437,9 +473,11 @@ function OuterCity() {
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
     const out: { p: V3; w: number; d: number; h: number; c: string }[] = []
     const palette = ['#9FB3C0', '#B4C4CF', '#8FA5B3', '#A8BAC6', '#97ACBA']
+    // a planned city: every block sits on the grid, aligned to its street, with a
+    // consistent setback. Only height and footprint vary, never the alignment.
     const push = (x: number, z: number) => out.push({
-      p: [x + (rnd() - 0.5) * 4, 0, z + (rnd() - 0.5) * 4],
-      w: 5 + rnd() * 5, d: 5 + rnd() * 5, h: 5 + rnd() * 13,
+      p: [Math.round(x / 15) * 15, 0, Math.round(z / 15) * 15],
+      w: 7 + Math.round(rnd() * 3), d: 7 + Math.round(rnd() * 3), h: 5 + Math.round(rnd() * 13),
       c: palette[Math.floor(rnd() * palette.length)],
     })
     for (let x = -74; x <= 86; x += 15) { push(x, -54); push(x, 58) }
@@ -451,6 +489,8 @@ function OuterCity() {
   const bld = useRef<THREE.InstancedMesh>(null!)
   const roof = useRef<THREE.InstancedMesh>(null!)
   const win = useRef<THREE.InstancedMesh>(null!)
+  const pad = useRef<THREE.InstancedMesh>(null!)
+  const street = useRef<THREE.InstancedMesh>(null!)
   useEffect(() => {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color()
     const wins: { p: V3 }[] = []
@@ -458,6 +498,9 @@ function OuterCity() {
       bld.current.setMatrixAt(i, m.compose(new THREE.Vector3(b.p[0], b.h / 2, b.p[2]), q, new THREE.Vector3(b.w, b.h, b.d)))
       bld.current.setColorAt(i, col.set(b.c))
       roof.current.setMatrixAt(i, m.compose(new THREE.Vector3(b.p[0], b.h + 0.35, b.p[2]), q, new THREE.Vector3(b.w + 0.6, 0.7, b.d + 0.6)))
+      pad.current.setMatrixAt(i, m.compose(new THREE.Vector3(b.p[0], 0.06, b.p[2]), q, new THREE.Vector3(b.w + 5, 0.12, b.d + 5)))
+      street.current.setMatrixAt(i * 2, m.compose(new THREE.Vector3(b.p[0] - b.w / 2 - 1.6, 2.4, b.p[2] + b.d / 2 + 1.6), q, new THREE.Vector3(1, 1, 1)))
+      street.current.setMatrixAt(i * 2 + 1, m.compose(new THREE.Vector3(b.p[0] + b.w / 2 + 1.6, 2.4, b.p[2] - b.d / 2 - 1.6), q, new THREE.Vector3(1, 1, 1)))
       // a handful of lit windows per block, so the city reads as inhabited
       const rows = Math.max(1, Math.floor(b.h / 3.4))
       for (let r = 0; r < rows; r++) {
@@ -469,6 +512,8 @@ function OuterCity() {
     bld.current.instanceMatrix.needsUpdate = true
     if (bld.current.instanceColor) bld.current.instanceColor.needsUpdate = true
     roof.current.instanceMatrix.needsUpdate = true
+    pad.current.instanceMatrix.needsUpdate = true
+    street.current.instanceMatrix.needsUpdate = true
     wins.forEach((w, i) => win.current.setMatrixAt(i, m.makeTranslation(w.p[0], w.p[1], w.p[2])))
     win.current.count = wins.length
     win.current.instanceMatrix.needsUpdate = true
@@ -484,6 +529,14 @@ function OuterCity() {
       </instancedMesh>
       <instancedMesh ref={roof} args={[undefined, undefined, blocks.length]}>
         <boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#8CA0AE" roughness={1} />
+      </instancedMesh>
+      {/* pavement plates, so each block sits on a proper plot */}
+      <instancedMesh ref={pad} args={[undefined, undefined, blocks.length]}>
+        <boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#C6D3DB" roughness={1} />
+      </instancedMesh>
+      {/* street trees lining every plot */}
+      <instancedMesh ref={street} args={[undefined, undefined, blocks.length * 2]}>
+        <icosahedronGeometry args={[1.5, 0]} /><meshStandardMaterial color="#2E6B5A" flatShading />
       </instancedMesh>
       <instancedMesh ref={win} args={[undefined, undefined, blocks.length * 12]}>
         <planeGeometry args={[0.7, 1.1]} />
@@ -509,6 +562,7 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
       <Scenery />
       <CityLife />
       <OuterCity />
+      <Clouds />
       <Faults pipes={lay.pipes} buildings={net.buildings} />
     </group>
   )
