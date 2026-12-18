@@ -113,6 +113,7 @@ function Faults({ pipes, buildings }: { pipes: Pipe[]; buildings: Building[] }) 
 // Kenney City Kit Commercial (CC0, www.kenney.nl): one model per building, picked to suit what it is.
 const MODEL: Record<string, string> = { '1': 'building-j', '2': 'building-l', '3': 'building-e', '4': 'building-k', '5': 'building-i', '6': 'building-h' }
 const MAIN_TINT = '#A98CD9'                        // the six campus buildings
+const CITY_TINT = '#FBF6EC'                        // every other building
 const FOOT = 9                                   // building footprint on the campus, metres
 const HEIGHT: Record<string, number> = { residential: 11, academic: 8, canteen: 5, workshop: 6.5 }
 const roofH: Record<string, number> = {}         // measured from each model once loaded
@@ -485,7 +486,8 @@ function Clouds() {
  *  buildings: a utility yard on the west, a sports ground on the north-east. */
 const ZONES: { x: number; z: number; w: number; d: number }[] = [
   { x: -48, z: 16, w: 34, d: 32 },
-  { x: 68, z: -62, w: 40, d: 30 },
+  { x: 72, z: -80, w: 38, d: 24 },
+  { x: 60, z: -41, w: 40, d: 26 },
 ]
 const inZone = (x: number, z: number) =>
   ZONES.some((q) => Math.abs(x - q.x) < q.w / 2 + 6 && Math.abs(z - q.z) < q.d / 2 + 6)
@@ -530,12 +532,12 @@ function UtilityYard() {
 
 /** North-east plot: a sports ground, so the campus reads as a place people use. */
 function SportsGround() {
-  const [cx, cz] = [68, -62]
+  const [cx, cz] = [72, -80]
   const line = '#EAF3F7'
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.02, cz]} receiveShadow>
-        <planeGeometry args={[40, 26]} /><meshStandardMaterial color="#3F8455" />
+        <planeGeometry args={[38, 24]} /><meshStandardMaterial color="#3F8455" />
       </mesh>
       {/* boundary and halfway line */}
       {[[0, -12.4, 36, 0.25], [0, 12.4, 36, 0.25], [-17.4, 0, 0.25, 25], [17.4, 0, 0.25, 25], [0, 0, 0.25, 25]].map(([dx, dz, w, d], i) => (
@@ -600,7 +602,22 @@ function DummyModel({ url, spots }: { url: string; spots: { p: V3; rot: number; 
   const { scene } = useGLTF(`/models/kenney/${url}.glb`)
   const objs = useMemo(() => spots.map((sp) => {
     const o = scene.clone(true)
-    o.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) { m.castShadow = false; m.receiveShadow = true } })
+    // City blocks are off-white so they read as the backdrop and the six purple
+    // campus buildings are the only thing that carries colour. Materials are
+    // cloned per mesh because clone(true) shares them with the cached glTF scene.
+    o.traverse((n) => {
+      const m = n as THREE.Mesh
+      if (!m.isMesh) return
+      m.castShadow = false
+      m.receiveShadow = true
+      const src = m.material as THREE.MeshStandardMaterial
+      if (!src) return
+      const mat = src.clone()
+      mat.color = new THREE.Color(CITY_TINT)
+      mat.emissive = new THREE.Color(CITY_TINT)
+      mat.emissiveIntensity = 0.28
+      m.material = mat
+    })
     const box = new THREE.Box3().setFromObject(o)
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3())
     const k = sp.k / Math.max(size.x, size.z)
