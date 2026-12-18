@@ -12,7 +12,7 @@ P_SOURCE = 3.0                               # bar at the pump
 K_TRUNK, K_ZONE, K_SERVICE = 2.5e-6, 6e-6, 2e-5   # pressure drop = k * Q^2, bar per (L/min)^2
 FILL_FACTOR = 3.0                            # tank inlet rate = 3x the building's mean demand
 TANK_HOURS = 12                              # tank holds 12 h of mean demand
-FLOAT_CLOSE, FLOAT_OPEN = 95.0, 80.0         # float valve hysteresis, % level
+FLOAT_CLOSE, FLOAT_OPEN = 95.0, 70.0         # float valve hysteresis, % level. Was 95/80 (tanks barely moved). Lower bands cost detection and break the fair-supply check; 70 keeps both
 
 # Hourly demand shape (00:00..23:00). Normalised to mean 1 below, so only the shape matters.
 # Night values are low but never zero: hostels and canteens really use water at night.

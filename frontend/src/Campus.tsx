@@ -320,7 +320,6 @@ function BuildingBlock({ b }: { b: Building }) {
   const waterMat = useRef<THREE.MeshStandardMaterial>(null!)
   const surf = useRef<THREE.Mesh>(null!)
   const surfMat = useRef<THREE.MeshStandardMaterial>(null!)
-  const rim = useRef<THREE.Mesh>(null!)
   const waterTime = useRef(0)
   const base = useRef<Float32Array | null>(null)
   const pad = useRef<THREE.MeshStandardMaterial>(null!)
@@ -335,9 +334,8 @@ function BuildingBlock({ b }: { b: Building }) {
     const lvl = SHOWN[b.id] = from + Math.sign(step) * Math.min(Math.abs(step), (step > 0 ? .12 : .5) * Math.min(dt, .4))
     if (!live.msg?.paused) waterTime.current += Math.min(dt, .1)
     const surfaceY = h + .3 + 2.2 * lvl
-    water.current.visible = surf.current.visible = rim.current.visible = lvl > 0
+    water.current.visible = surf.current.visible = lvl > 0.002
     surf.current.position.y = surfaceY
-    rim.current.position.y = surfaceY
     water.current.scale.y = lvl
     water.current.position.y = h + 0.3 + (2.2 * lvl) / 2
     const a = alerts()
@@ -347,8 +345,7 @@ function BuildingBlock({ b }: { b: Building }) {
     // status ring around the building: hidden when normal, amber/red (pulsing) when the brain flags it
     pad.current.opacity = st ? 0.55 + 0.35 * Math.sin(clock.elapsedTime * 5) : 0
     pad.current.color.set(st === 'alert' ? COLORS.alert : COLORS.warn)
-    // ripple the water surface: rings travelling out from the centre, so the
-    // tank reads as liquid rather than a blue cylinder
+    // gentle swell on the water surface (straight wave fronts, no concentric rings)
     const g = surf.current?.geometry as THREE.BufferGeometry | undefined
     if (g && !base.current) base.current = (g.attributes.position.array as Float32Array).slice()
     if (g && base.current) {
@@ -361,7 +358,7 @@ function BuildingBlock({ b }: { b: Building }) {
         // Flat at the wall, tiny ripples inside; never above 100% or below 0%.
         const amplitude = Math.min(.025, 2.2 * lvl * .2, 2.2 * (1 - lvl) * .2)
         const edge = Math.max(0, 1 - (r / 1.37) ** 2)
-        pos.setY(i, (Math.sin(r * 5 - t * 2.1) + .5 * Math.sin(bx * 4 + bz * 3 + t)) * amplitude * edge)
+        pos.setY(i, (Math.sin(bx * 2.6 + bz * 1.7 - t * 1.4) + .6 * Math.sin(bx * 1.3 - bz * 2.9 + t)) * amplitude * edge)
       }
       pos.needsUpdate = true
       g.computeVertexNormals()
@@ -393,12 +390,6 @@ function BuildingBlock({ b }: { b: Building }) {
         <meshStandardMaterial ref={surfMat} color="#72cbd9" emissive="#24879e" emissiveIntensity={0.12}
           transparent opacity={0.7} roughness={0.05} metalness={0.1} toneMapped={false} />
       </mesh>
-      {/* bright waterline where the water meets the glass */}
-      <mesh ref={rim} rotation={[-Math.PI / 2, 0, 0]} position={[2, h + 1.4, 0]}>
-        <torusGeometry args={[1.39, 0.035, 8, 40]} />
-        <meshBasicMaterial color="#BEEBFA" transparent opacity={0.4} toneMapped={false} />
-      </mesh>
-      {[.25, .5, .75].map((f) => <mesh key={f} rotation={[-Math.PI / 2, 0, 0]} position={[2, h + 0.3 + 2.2 * f, 0]}><torusGeometry args={[1.52, 0.02, 6, 40]} /><meshBasicMaterial color="#d8eef7" transparent opacity={0.35} /></mesh>)}
       <mesh position={[2, h + 0.15, 0]}><cylinderGeometry args={[1.6, 1.6, 0.3, 24]} /><meshStandardMaterial color="#93A9B6" /></mesh>
       <Html position={[0, h + 4.2, 0]} center distanceFactor={60} zIndexRange={[10, 0]}>
         <div ref={label} className="tag" />
