@@ -1,3 +1,5 @@
 psycopg[binary]>=3.1   # only for NeonDB; SQLite needs nothing
 fastapi>=0.110
 uvicorn[standard]>=0.29
+scikit-learn>=1.4
+joblib>=1.3
