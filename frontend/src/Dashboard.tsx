@@ -383,9 +383,10 @@ function ForecastTab({ net }: { net: Network }) {
   const maxDay = Math.max(1, ...(f?.daily ?? []).map((d) => d.litres))
   return (
     <div className="fc-wrap">
+      <MlForecast />
       <div className="panel fc-main">
         <div className="phead">
-          <h3>{t('f.title')}</h3>
+          <h3>Usage-profile forecast</h3>
           <select className="pick" value={who} onChange={(e) => setWho(e.target.value)} aria-label={t('f.title')}>
             <option value="campus">{t('f.campus')}</option>
             {net.buildings.map((b) => <option key={b.id} value={b.id}>{bname(b.name)}</option>)}
@@ -437,7 +438,6 @@ function ForecastTab({ net }: { net: Network }) {
         )}
       </div>
       <Recs limit={4} />
-      <MlForecast />
     </div>
   )
 }

@@ -677,3 +677,8 @@ button:focus-visible, select:focus-visible, input:focus-visible, [role='button']
 .ml-day > span > i { display: block; width: 100%; border-radius: 4px 4px 0 0; transition: height .3s ease; }
 .ml-day b { font-size: 11.5px; }
 .ml-day small { font-size: 10px; opacity: .6; white-space: nowrap; }
+.ml-table-scroll { max-width: 100%; overflow-x: auto; }
+.ml-error { padding: 12px; margin: 12px 0; border: 1px solid var(--border); border-radius: 8px; font-size: 12px; }
+.ml-error p { overflow-wrap: anywhere; }
+.ml-fc .phead { flex-wrap: wrap; gap: 10px; }
+@media(max-width:760px) { .ml-days { flex-wrap: wrap; }.ml-day { min-width: 65px; } }
