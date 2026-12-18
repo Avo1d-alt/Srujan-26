@@ -25,7 +25,7 @@ function Lights({ outdoor }: { outdoor: boolean }) {
   const { scene } = useThree()
   const amb = useRef<THREE.AmbientLight>(null!)
   const sun = useRef<THREE.DirectionalLight>(null!)
-  const c = useMemo(() => ({ day: new THREE.Color(COLORS.bg), night: new THREE.Color('#04070A'), warm: new THREE.Color('#ffd9b0'),
+  const c = useMemo(() => ({ day: new THREE.Color(COLORS.bg), night: new THREE.Color('#93B0C2'), warm: new THREE.Color('#ffd9b0'),
     white: new THREE.Color('#ffffff'), bg: new THREE.Color(), cur: 1 }), [])
   useFrame((_, dt) => {
     let f = 1
@@ -38,8 +38,8 @@ function Lights({ outdoor }: { outdoor: boolean }) {
     c.bg.lerpColors(c.night, c.day, c.cur)
     scene.background = c.bg
     if (scene.fog) (scene.fog as THREE.Fog).color.copy(c.bg)
-    amb.current.intensity = 0.22 + 0.33 * c.cur
-    sun.current.intensity = 0.12 + 1.5 * c.cur
+    amb.current.intensity = 0.62 + 0.28 * c.cur
+    sun.current.intensity = 0.75 + 1.05 * c.cur
     sun.current.color.lerpColors(c.warm, c.white, c.cur)
   })
   return (

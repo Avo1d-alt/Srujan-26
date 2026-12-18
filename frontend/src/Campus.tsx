@@ -49,7 +49,7 @@ function PipeRun({ pipe }: { pipe: Pipe }) {
       </mesh>
       <instancedMesh ref={dots} args={[undefined, undefined, n]}>
         <sphereGeometry args={[pipe.id === 'T1' ? 0.4 : pipe.id.startsWith('Z') ? 0.32 : 0.26, 10, 10]} />
-        <meshStandardMaterial color={COLORS.water} emissive={COLORS.water} emissiveIntensity={1.4} toneMapped={false} />
+        <meshStandardMaterial color={COLORS.water} emissive={COLORS.water} emissiveIntensity={0.7} toneMapped={false} />
       </instancedMesh>
     </group>
   )
@@ -137,6 +137,10 @@ function BuildingBlock({ b }: { b: Building }) {
   const { obj, h } = useBuildingModel(b.id)
   const water = useRef<THREE.Mesh>(null!)
   const waterMat = useRef<THREE.MeshStandardMaterial>(null!)
+  const surf = useRef<THREE.Mesh>(null!)
+  const surfMat = useRef<THREE.MeshStandardMaterial>(null!)
+  const rimMat = useRef<THREE.MeshBasicMaterial>(null!)
+  const base = useRef<Float32Array | null>(null)
   const pad = useRef<THREE.MeshStandardMaterial>(null!)
   const label = useRef<HTMLDivElement>(null!)
   const [x, z] = b.pos
@@ -150,6 +154,23 @@ function BuildingBlock({ b }: { b: Building }) {
     // status ring around the building: hidden when normal, amber/red (pulsing) when the brain flags it
     pad.current.opacity = st ? 0.55 + 0.35 * Math.sin(clock.elapsedTime * 5) : 0
     pad.current.color.set(st === 'alert' ? COLORS.alert : COLORS.warn)
+    // ripple the water surface: rings travelling out from the centre, so the
+    // tank reads as liquid rather than a blue cylinder
+    const g = surf.current?.geometry as THREE.BufferGeometry | undefined
+    if (g && !base.current) base.current = (g.attributes.position.array as Float32Array).slice()
+    if (g && base.current) {
+      const baseArr = base.current
+      const pos = g.attributes.position as THREE.BufferAttribute
+      const t = clock.elapsedTime
+      for (let i = 0; i < pos.count; i++) {
+        const bx = baseArr[i * 3], bz = baseArr[i * 3 + 2]
+        const r = Math.hypot(bx, bz)
+        pos.setY(i, Math.sin(r * 3.4 - t * 2.1) * 0.045 + Math.sin(bx * 2.2 + t * 1.3) * 0.025)
+      }
+      pos.needsUpdate = true
+    }
+    if (surfMat.current) surfMat.current.opacity = 0.55 + 0.18 * Math.sin(clock.elapsedTime * 1.7)
+    if (rimMat.current) rimMat.current.opacity = 0.35 + 0.2 * Math.sin(clock.elapsedTime * 2.3)
     if (label.current) label.current.innerHTML =
       `<b>${b.name}</b><span>${val('C' + b.id).toFixed(1)} L/min · tank ${val('L' + b.id).toFixed(0)}%</span>`
   })
@@ -164,13 +185,25 @@ function BuildingBlock({ b }: { b: Building }) {
       {/* rooftop tank: glass shell + water column at the live level */}
       <mesh position={[2, h + 1.4, 0]} castShadow>
         <cylinderGeometry args={[1.5, 1.5, 2.4, 24, 1, true]} />
-        <meshStandardMaterial color="#3E6274" transparent opacity={0.35} side={THREE.DoubleSide} />
+        <meshStandardMaterial color="#A9C4D2" transparent opacity={0.35} side={THREE.DoubleSide} />
       </mesh>
       <mesh ref={water} position={[2, h + 1.4, 0]}>
-        <cylinderGeometry args={[1.38, 1.38, 2.2, 24]} />
-        <meshStandardMaterial ref={waterMat} color={COLORS.water} transparent opacity={0.85} />
+        <cylinderGeometry args={[1.38, 1.38, 2.2, 28]} />
+        <meshStandardMaterial ref={waterMat} color={COLORS.water} transparent opacity={0.62}
+          roughness={0.12} metalness={0.06} depthWrite={false} />
       </mesh>
-      <mesh position={[2, h + 0.15, 0]}><cylinderGeometry args={[1.6, 1.6, 0.3, 24]} /><meshStandardMaterial color="#4A6B7C" /></mesh>
+      {/* the moving surface, sitting on top of the column */}
+      <mesh ref={surf} position={[2, h + 1.4, 0]}>
+        <cylinderGeometry args={[1.37, 1.37, 0.05, 40, 1]} />
+        <meshStandardMaterial ref={surfMat} color="#BEEBFA" emissive="#6FD3F2" emissiveIntensity={0.55}
+          transparent opacity={0.7} roughness={0.05} metalness={0.1} toneMapped={false} />
+      </mesh>
+      {/* bright waterline where the water meets the glass */}
+      <mesh ref={undefined} position={[2, h + 1.4, 0]}>
+        <torusGeometry args={[1.39, 0.035, 8, 40]} />
+        <meshBasicMaterial ref={rimMat} color="#BEEBFA" transparent opacity={0.4} toneMapped={false} />
+      </mesh>
+      <mesh position={[2, h + 0.15, 0]}><cylinderGeometry args={[1.6, 1.6, 0.3, 24]} /><meshStandardMaterial color="#93A9B6" /></mesh>
       <Html position={[0, h + 4.2, 0]} center distanceFactor={60} zIndexRange={[10, 0]}>
         <div ref={label} className="tag" />
       </Html>
@@ -206,7 +239,7 @@ function Pump({ at }: { at: V3 }) {
   useFrame((_, dt) => { if (live.msg?.pump === 'ON') rotor.current.rotation.x += dt * 12 })
   return (
     <group position={at}>
-      <RoundedBox args={[6, 3, 5]} radius={0.3} position={[0, 1.5, 0]} castShadow><meshStandardMaterial color="#2B4A5C" /></RoundedBox>
+      <RoundedBox args={[6, 3, 5]} radius={0.3} position={[0, 1.5, 0]} castShadow><meshStandardMaterial color="#8CA3B1" /></RoundedBox>
       <mesh position={[3.2, 1.5, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[1.1, 1.1, 1.4, 24]} /><meshStandardMaterial color="#2f6fb0" metalness={0.4} /></mesh>
       <mesh ref={rotor} position={[4, 1.5, 0]}>
         <boxGeometry args={[0.15, 1.8, 0.3]} /><meshStandardMaterial color="#F0B53A" />
@@ -268,22 +301,194 @@ function Scenery() {
   return (
     <group>
       <instancedMesh ref={trunk} args={[undefined, undefined, trees.length]} castShadow>
-        <cylinderGeometry args={[0.25, 0.35, 2, 8]} /><meshStandardMaterial color="#3A4A55" />
+        <cylinderGeometry args={[0.25, 0.35, 2, 8]} /><meshStandardMaterial color="#7D8F9B" />
       </instancedMesh>
       <instancedMesh ref={crown} args={[undefined, undefined, trees.length]} castShadow>
         <icosahedronGeometry args={[1.8, 0]} /><meshStandardMaterial color="#2E6B5A" flatShading />
       </instancedMesh>
       {/* main road through the middle, with dashed centre line */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.02, 0]} receiveShadow><planeGeometry args={[80, 5]} /><meshStandardMaterial color="#1B3A4A" /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.02, 0]} receiveShadow><planeGeometry args={[80, 5]} /><meshStandardMaterial color="#B9C9D3" /></mesh>
       {Array.from({ length: 16 }, (_, i) => (
-        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-23 + i * 5, 0.03, 0]}><planeGeometry args={[2.2, 0.25]} /><meshStandardMaterial color="#2E5A6E" /></mesh>
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-23 + i * 5, 0.03, 0]}><planeGeometry args={[2.2, 0.25]} /><meshStandardMaterial color="#6E8593" /></mesh>
       ))}
       {/* lawns behind the buildings */}
       {[-1, 1].map((s) => (
         <mesh key={s} rotation={[-Math.PI / 2, 0, 0]} position={[20, 0.015, s * 33]} receiveShadow>
-          <planeGeometry args={[70, 10]} /><meshStandardMaterial color="#17362F" />
+          <planeGeometry args={[70, 10]} /><meshStandardMaterial color="#7FAE86" />
         </mesh>
       ))}
+    </group>
+  )
+}
+
+/** One parked car: low-poly, no shadows, three meshes. */
+function Car({ at, rot = 0, color = '#2E5A6E' }: { at: V3; rot?: number; color?: string }) {
+  return (
+    <group position={[at[0], 0, at[2]]} rotation={[0, rot, 0]}>
+      <mesh position={[0, 0.55, 0]} castShadow><boxGeometry args={[3.4, 0.7, 1.7]} /><meshStandardMaterial color={color} metalness={0.35} roughness={0.45} /></mesh>
+      <mesh position={[-0.15, 1.05, 0]}><boxGeometry args={[1.8, 0.6, 1.5]} /><meshStandardMaterial color="#5B7484" metalness={0.2} roughness={0.3} /></mesh>
+      {[[-1.1, 0.75], [1.1, 0.75], [-1.1, -0.75], [1.1, -0.75]].map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.32, z]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.32, 0.32, 0.24, 10]} /><meshStandardMaterial color="#3D5566" /></mesh>
+      ))}
+      <mesh position={[1.72, 0.6, 0.45]}><boxGeometry args={[0.08, 0.22, 0.4]} /><meshStandardMaterial color="#D6EFFA" emissive="#D6EFFA" emissiveIntensity={0.5} toneMapped={false} /></mesh>
+      <mesh position={[1.72, 0.6, -0.45]}><boxGeometry args={[0.08, 0.22, 0.4]} /><meshStandardMaterial color="#D6EFFA" emissive="#D6EFFA" emissiveIntensity={0.5} toneMapped={false} /></mesh>
+    </group>
+  )
+}
+
+/** Street furniture and traffic, so the campus reads as a place rather than a
+ *  model on a dark plane. Everything here is decoration: it casts no shadows and
+ *  carries no data, so it can be culled without changing any reading. */
+function CityLife() {
+  const lamps = useMemo(() => {
+    const out: V3[] = []
+    for (let x = -34; x <= 60; x += 11) out.push([x, 0, -3.6], [x + 5, 0, 3.6])
+    return out
+  }, [])
+  const hedge = useMemo(() => {
+    const out: { p: V3; w: number }[] = []
+    for (let x = -8; x <= 52; x += 3.2) out.push({ p: [x, 0, -28.5], w: 3 })
+    for (let x = -8; x <= 52; x += 3.2) out.push({ p: [x, 0, 28.5], w: 3 })
+    return out
+  }, [])
+  const lampRef = useRef<THREE.InstancedMesh>(null!)
+  const headRef = useRef<THREE.InstancedMesh>(null!)
+  const hedgeRef = useRef<THREE.InstancedMesh>(null!)
+  useEffect(() => {
+    const m = new THREE.Matrix4()
+    lamps.forEach((p, i) => {
+      lampRef.current.setMatrixAt(i, m.makeTranslation(p[0], 2.1, p[2]))
+      headRef.current.setMatrixAt(i, m.makeTranslation(p[0], 4.2, p[2]))
+    })
+    hedge.forEach(({ p, w }, i) => {
+      hedgeRef.current.setMatrixAt(i, m.compose(new THREE.Vector3(p[0], 0.45, p[2]), new THREE.Quaternion(), new THREE.Vector3(w, 1, 1)))
+    })
+    for (const r of [lampRef, headRef, hedgeRef]) r.current.instanceMatrix.needsUpdate = true
+  }, [lamps, hedge])
+
+  return (
+    <group>
+      {/* kerbs along the main road */}
+      {[-2.7, 2.7].map((z) => (
+        <mesh key={z} rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.035, z]}><planeGeometry args={[80, 0.5]} /><meshStandardMaterial color="#7C93A0" /></mesh>
+      ))}
+      {/* a second street crossing the campus, with its own markings */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.021, 0]}><planeGeometry args={[80, 4.4]} /><meshStandardMaterial color="#8299A6" /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-26, 0.022, 0]}><planeGeometry args={[4.4, 66]} /><meshStandardMaterial color="#8299A6" /></mesh>
+      {Array.from({ length: 12 }, (_, i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-26, 0.04, -30 + i * 5.4]}><planeGeometry args={[0.25, 2.2]} /><meshStandardMaterial color="#6E8593" /></mesh>
+      ))}
+      {/* street lamps: pole instanced, head emissive so it glows at night */}
+      <instancedMesh ref={lampRef} args={[undefined, undefined, lamps.length]}>
+        <cylinderGeometry args={[0.07, 0.09, 4.2, 6]} /><meshStandardMaterial color="#7B93A2" />
+      </instancedMesh>
+      <instancedMesh ref={headRef} args={[undefined, undefined, lamps.length]}>
+        <boxGeometry args={[0.5, 0.16, 0.3]} /><meshStandardMaterial color="#D6EFFA" emissive="#9FE0F5" emissiveIntensity={0.7} toneMapped={false} />
+      </instancedMesh>
+      {/* hedges bounding the lawns */}
+      <instancedMesh ref={hedgeRef} args={[undefined, undefined, hedge.length]} castShadow>
+        <boxGeometry args={[1, 0.9, 1.1]} /><meshStandardMaterial color="#2F6B52" roughness={1} />
+      </instancedMesh>
+      {/* parking bay with cars */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[44, 0.025, -14]}><planeGeometry args={[18, 9]} /><meshStandardMaterial color="#93A9B5" /></mesh>
+      {Array.from({ length: 5 }, (_, i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[37 + i * 3.4, 0.04, -14]}><planeGeometry args={[0.2, 8]} /><meshStandardMaterial color="#6E8593" /></mesh>
+      ))}
+      <Car at={[38.5, 0, -16]} color="#6E8593" />
+      <Car at={[42, 0, -16]} color="#3FD3BE" />
+      <Car at={[45.5, 0, -16]} color="#8FA9BC" />
+      <Car at={[38.5, 0, -12]} color="#FF8A78" rot={Math.PI} />
+      <Car at={[45.5, 0, -12]} color="#6E8593" rot={Math.PI} />
+      {/* a tanker on the road, because this is a water project */}
+      <group position={[-6, 0, 0]} rotation={[0, 0, 0]}>
+        <mesh position={[0, 1.15, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[1.05, 1.05, 4.6, 14]} /><meshStandardMaterial color="#6FD3F2" metalness={0.4} roughness={0.35} /></mesh>
+        <mesh position={[-2.6, 0.85, 0]}><boxGeometry args={[1.4, 1.5, 1.9]} /><meshStandardMaterial color="#6E8593" /></mesh>
+        {[[-2.4, 0.75], [-0.6, 0.75], [1.6, 0.75], [-2.4, -0.75], [-0.6, -0.75], [1.6, -0.75]].map(([x, z], i) => (
+          <mesh key={i} position={[x, 0.38, z]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.38, 0.38, 0.26, 10]} /><meshStandardMaterial color="#3D5566" /></mesh>
+        ))}
+      </group>
+      {/* water tower at the pump end */}
+      <group position={[-42, 0, 10]}>
+        {[[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]].map(([x, z], i) => (
+          <mesh key={i} position={[x, 3, z]}><cylinderGeometry args={[0.16, 0.2, 6, 6]} /><meshStandardMaterial color="#7B93A2" /></mesh>
+        ))}
+        <mesh position={[0, 7.4, 0]} castShadow><cylinderGeometry args={[2.1, 2.1, 2.6, 16]} /><meshStandardMaterial color="#8CA3B1" metalness={0.4} roughness={0.4} /></mesh>
+        <mesh position={[0, 7.4, 0]}><cylinderGeometry args={[2.12, 2.12, 1.4, 16]} /><meshStandardMaterial color="#6FD3F2" emissive="#3FD3BE" emissiveIntensity={0.25} transparent opacity={0.85} /></mesh>
+        <mesh position={[0, 8.9, 0]}><coneGeometry args={[2.3, 1.1, 16]} /><meshStandardMaterial color="#B9C9D3" /></mesh>
+      </group>
+      {/* benches and bins along the walk */}
+      {[[2, -6], [16, 6], [30, -6], [44, 6]].map(([x, z], i) => (
+        <group key={i} position={[x, 0, z]}>
+          <mesh position={[0, 0.45, 0]} castShadow><boxGeometry args={[1.6, 0.12, 0.5]} /><meshStandardMaterial color="#7D8F9B" /></mesh>
+          <mesh position={[0, 0.22, 0.22]}><boxGeometry args={[1.6, 0.4, 0.08]} /><meshStandardMaterial color="#7D8F9B" /></mesh>
+          <mesh position={[0.95, 0.5, 0]}><cylinderGeometry args={[0.22, 0.26, 1, 10]} /><meshStandardMaterial color="#2F6B52" /></mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+/** The city around the campus: ring road, blocks and unlabelled buildings.
+ *  None of this carries data. It exists so the campus sits inside a place
+ *  instead of floating on an empty plane. Instanced, no shadows. */
+function OuterCity() {
+  const blocks = useMemo(() => {
+    let seed = 31
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const out: { p: V3; w: number; d: number; h: number; c: string }[] = []
+    const palette = ['#9FB3C0', '#B4C4CF', '#8FA5B3', '#A8BAC6', '#97ACBA']
+    const push = (x: number, z: number) => out.push({
+      p: [x + (rnd() - 0.5) * 4, 0, z + (rnd() - 0.5) * 4],
+      w: 5 + rnd() * 5, d: 5 + rnd() * 5, h: 5 + rnd() * 13,
+      c: palette[Math.floor(rnd() * palette.length)],
+    })
+    for (let x = -74; x <= 86; x += 15) { push(x, -54); push(x, 58) }
+    for (let z = -38; z <= 44; z += 15) { push(-78, z); push(92, z) }
+    // a few inner gaps so the ring does not read as a fence
+    push(-52, 34); push(-34, 40); push(64, -34); push(78, 26); push(-60, -18); push(30, 44)
+    return out
+  }, [])
+  const bld = useRef<THREE.InstancedMesh>(null!)
+  const roof = useRef<THREE.InstancedMesh>(null!)
+  const win = useRef<THREE.InstancedMesh>(null!)
+  useEffect(() => {
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color()
+    const wins: { p: V3 }[] = []
+    blocks.forEach((b, i) => {
+      bld.current.setMatrixAt(i, m.compose(new THREE.Vector3(b.p[0], b.h / 2, b.p[2]), q, new THREE.Vector3(b.w, b.h, b.d)))
+      bld.current.setColorAt(i, col.set(b.c))
+      roof.current.setMatrixAt(i, m.compose(new THREE.Vector3(b.p[0], b.h + 0.35, b.p[2]), q, new THREE.Vector3(b.w + 0.6, 0.7, b.d + 0.6)))
+      // a handful of lit windows per block, so the city reads as inhabited
+      const rows = Math.max(1, Math.floor(b.h / 3.4))
+      for (let r = 0; r < rows; r++) {
+        for (const sx of [-1, 1]) {
+          wins.push({ p: [b.p[0] + sx * (b.w / 2 + 0.06), 2 + r * 3.2, b.p[2] + (r % 2 ? 1 : -1) * b.d * 0.18] })
+        }
+      }
+    })
+    bld.current.instanceMatrix.needsUpdate = true
+    if (bld.current.instanceColor) bld.current.instanceColor.needsUpdate = true
+    roof.current.instanceMatrix.needsUpdate = true
+    wins.forEach((w, i) => win.current.setMatrixAt(i, m.makeTranslation(w.p[0], w.p[1], w.p[2])))
+    win.current.count = wins.length
+    win.current.instanceMatrix.needsUpdate = true
+  }, [blocks])
+  return (
+    <group>
+      {/* ring road with centre markings */}
+      {[[0, -48, 176, 5], [0, 52, 176, 5], [-70, 2, 5, 105], [86, 2, 5, 105]].map(([x, z, w, d], i) => (
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.018, z]}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#8299A6" /></mesh>
+      ))}
+      <instancedMesh ref={bld} args={[undefined, undefined, blocks.length]}>
+        <boxGeometry args={[1, 1, 1]} /><meshStandardMaterial roughness={0.9} metalness={0.05} />
+      </instancedMesh>
+      <instancedMesh ref={roof} args={[undefined, undefined, blocks.length]}>
+        <boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#8CA0AE" roughness={1} />
+      </instancedMesh>
+      <instancedMesh ref={win} args={[undefined, undefined, blocks.length * 12]}>
+        <planeGeometry args={[0.7, 1.1]} />
+        <meshStandardMaterial color="#9FE0F5" emissive="#9FE0F5" emissiveIntensity={0.35} toneMapped={false} side={THREE.DoubleSide} />
+      </instancedMesh>
     </group>
   )
 }
@@ -302,6 +507,8 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
       <Suspense fallback={null}>{net.buildings.map((b) => <BuildingBlock key={b.id} b={b} />)}</Suspense>
       <Pump at={lay.pump} />
       <Scenery />
+      <CityLife />
+      <OuterCity />
       <Faults pipes={lay.pipes} buildings={net.buildings} />
     </group>
   )
