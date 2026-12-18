@@ -471,12 +471,69 @@ function Clouds() {
 
 
 
+
+/** A pond with a fountain: the campus has a water network, so it gets a water feature. */
+function Pond() {
+  const [cx, cz] = [-33, -16]
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.026, cz]} receiveShadow>
+        <circleGeometry args={[9, 48]} /><meshStandardMaterial color="#5FB6D8" roughness={0.15} metalness={0.1} transparent opacity={0.92} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.03, cz]}><ringGeometry args={[8.6, 9.4, 48]} /><meshStandardMaterial color="#C9D6DD" /></mesh>
+      {/* fountain: base, column and a pale spray */}
+      <mesh position={[cx, 0.35, cz]}><cylinderGeometry args={[1.5, 1.9, 0.7, 16]} /><meshStandardMaterial color="#B9C8D2" /></mesh>
+      <mesh position={[cx, 1.5, cz]}><cylinderGeometry args={[0.35, 0.5, 2.2, 12]} /><meshStandardMaterial color="#B9C8D2" /></mesh>
+      <mesh position={[cx, 2.7, cz]}><coneGeometry args={[1.5, 1.8, 12, 1, true]} /><meshStandardMaterial color="#DFF3FB" transparent opacity={0.45} side={THREE.DoubleSide} /></mesh>
+      {/* benches facing the water */}
+      {[[0, -11.5, 0], [0, 11.5, Math.PI], [-11.5, 0, Math.PI / 2], [11.5, 0, -Math.PI / 2]].map(([dx, dz, r], i) => (
+        <group key={i} position={[cx + dx, 0, cz + dz]} rotation={[0, r, 0]}>
+          <mesh position={[0, 0.45, 0]} castShadow><boxGeometry args={[1.8, 0.12, 0.55]} /><meshStandardMaterial color="#7D8F9B" /></mesh>
+          <mesh position={[0, 0.22, 0.24]}><boxGeometry args={[1.8, 0.4, 0.09]} /><meshStandardMaterial color="#7D8F9B" /></mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
+/** A paved plaza with a gazebo and flower beds, for the other empty corner. */
+function Plaza() {
+  const [cx, cz] = [86, -32]
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.022, cz]} receiveShadow>
+        <circleGeometry args={[10, 40]} /><meshStandardMaterial color="#C9D6DD" />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.024, cz]}><ringGeometry args={[4.4, 5.2, 40]} /><meshStandardMaterial color="#9FB0BB" /></mesh>
+      {/* gazebo */}
+      {[[-2.6, -2.6], [2.6, -2.6], [-2.6, 2.6], [2.6, 2.6]].map(([dx, dz], i) => (
+        <mesh key={i} position={[cx + dx, 1.7, cz + dz]} castShadow><cylinderGeometry args={[0.16, 0.16, 3.4, 8]} /><meshStandardMaterial color="#E8EEF2" /></mesh>
+      ))}
+      <mesh position={[cx, 3.7, cz]} castShadow><coneGeometry args={[4.2, 1.8, 8]} /><meshStandardMaterial color="#4F9463" /></mesh>
+      <mesh position={[cx, 0.12, cz]}><cylinderGeometry args={[3.4, 3.4, 0.22, 8]} /><meshStandardMaterial color="#DCE4E9" /></mesh>
+      {/* flower beds on the ring */}
+      {Array.from({ length: 8 }, (_, i) => {
+        const a = (i / 8) * Math.PI * 2
+        const colours = ['#E8759A', '#F0B53A', '#C58BE0', '#6FD3F2']
+        return (
+          <mesh key={i} position={[cx + Math.cos(a) * 6.6, 0.3, cz + Math.sin(a) * 6.6]} castShadow>
+            <boxGeometry args={[1.6, 0.5, 1.6]} />
+            <meshStandardMaterial color={colours[i % colours.length]} roughness={0.9} />
+          </mesh>
+        )
+      })}
+    </group>
+  )
+}
+
 /** Two plots kept clear of blocks so they can hold something other than more
  *  buildings: a utility yard on the west, a sports ground on the north-east. */
 const ZONES: { x: number; z: number; w: number; d: number }[] = [
   { x: -48, z: 16, w: 34, d: 32 },
   { x: 72, z: -80, w: 38, d: 24 },
   { x: 60, z: -41, w: 40, d: 26 },
+  { x: -33, z: -16, w: 22, d: 22 },
+  { x: 86, z: -32, w: 22, d: 24 },
 ]
 const inZone = (x: number, z: number) =>
   ZONES.some((q) => Math.abs(x - q.x) < q.w / 2 + 6 && Math.abs(z - q.z) < q.d / 2 + 6)
@@ -694,6 +751,8 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
       <Garden />
       <UtilityYard />
       <SportsGround />
+      <Pond />
+      <Plaza />
       <Clouds />
       <Faults pipes={lay.pipes} buildings={net.buildings} />
     </group>
