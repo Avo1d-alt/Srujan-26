@@ -7,7 +7,7 @@ import type { CameraControls } from '@react-three/drei'
 import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import { SceneBoundary } from './SceneBoundary'
-import { Box, Cylinder, Lead, Model, Solenoid } from './QualityScene'
+import { Box, Cylinder, Model, Solenoid } from './QualityScene'
 import { COLORS, type Node, type V3 } from './layout'
 import { live, useLive } from './live'
 
@@ -393,6 +393,35 @@ function Oled({ node }: { node: Node }) {
 }
 
 
+/** A wire with a stream of glowing dots running along it, like the signal traces in the water-quality circuit.
+ *  `reverse` = the signal flows towards the ESP32 (sensors); otherwise it flows out of it (relay, screen). */
+function Current({ points, color, reverse = false, phase = 0 }: { points: V3[]; color: string; reverse?: boolean; phase?: number }) {
+  const key = JSON.stringify(points)
+  const curve = useMemo(() => new THREE.CatmullRomCurve3((JSON.parse(key) as V3[]).map((q) => new THREE.Vector3(...q))), [key])
+  const geo = useMemo(() => new THREE.TubeGeometry(curve, 48, 0.027, 7), [curve])
+  const dots = useRef<THREE.InstancedMesh>(null!)
+  const t = useRef(phase)
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }), [])
+  const N = 9
+  useFrame((_, dt) => {
+    t.current = (t.current + dt * 0.3) % 1
+    for (let i = 0; i < N; i++) {
+      const u = (i / N + t.current) % 1
+      tmp.s.setScalar(0.25 + Math.sin(u * Math.PI))      // dots swell in the middle and fade at both ends
+      dots.current.setMatrixAt(i, tmp.m.compose(curve.getPoint(reverse ? 1 - u : u), tmp.q, tmp.s))
+    }
+    dots.current.instanceMatrix.needsUpdate = true
+  })
+  return (
+    <group>
+      <mesh geometry={geo}><meshStandardMaterial color={color} roughness={0.5} /></mesh>
+      <instancedMesh ref={dots} args={[undefined, undefined, N]} frustumCulled={false}>
+        <sphereGeometry args={[0.055, 10, 10]} /><meshBasicMaterial color="#f2fff6" toneMapped={false} />
+      </instancedMesh>
+    </group>
+  )
+}
+
 const HOME: [number, number, number, number, number, number] = [10, 14, 14, 0, 0.3, 0]  // same as CAMERA.hardware in App.tsx
 const GRID = '#b7c5b6'
 
@@ -420,12 +449,12 @@ export function Hardware({ node }: { node: Node }) {
       <Part id="relay"><Relay node={node} /></Part>
       {node.level && <Part id="level"><LevelSensor node={node} /></Part>}
       <Part id="oled"><Oled node={node} /></Part>
-      <Lead points={[[-3, 0.2, 0.5], [-3.8, 1.6, -0.8], [-4.6, 1.7, -2.4]]} color="#b9a04c" running />
-      <Lead points={[[-1.7, 0.2, 0.4], [-1.7, 1.8, -1], [-1.5, 1.7, -2.4]]} color="#4b797b" running phase={0.2} />
-      <Lead points={[[0, 0.2, 1.6], [1.6, 1.1, 3], [3.4, 0.2, 2.4]]} color="#ae6b53" running phase={0.3} />
-      <Lead points={[[5, 0.4, 2.2], [5.8, 1.3, 0], [3.4, 1.5, -2.2]]} color="#af604b" running phase={0.5} />
-      <Lead points={[[-2.8, 0.2, 1.5], [-3.5, 0.9, 3.8], [-5, 0.2, 3.2]]} color="#887ba0" running phase={0.7} />
-      {node.level && <Lead points={[[0.3, 0.2, 0.9], [3.5, 1.4, -0.2], [7.2, 3.2, 0.6]]} color="#6689a3" running phase={0.4} />}
+      <Current points={[[-3, 0.2, 0.5], [-3.8, 1.6, -0.8], [-4.6, 1.7, -2.4]]} color="#b9a04c" reverse />
+      <Current points={[[-1.7, 0.2, 0.4], [-1.7, 1.8, -1], [-1.5, 1.7, -2.4]]} color="#4b797b" phase={0.2} reverse />
+      <Current points={[[0, 0.2, 1.6], [1.6, 1.1, 3], [3.4, 0.2, 2.4]]} color="#ae6b53" phase={0.3} />
+      <Current points={[[5, 0.4, 2.2], [5.8, 1.3, 0], [3.4, 1.5, -2.2]]} color="#af604b" phase={0.5} />
+      <Current points={[[-2.8, 0.2, 1.5], [-3.5, 0.9, 3.8], [-5, 0.2, 3.2]]} color="#887ba0" phase={0.7} />
+      {node.level && <Current points={[[0.3, 0.2, 0.9], [3.5, 1.4, -0.2], [7.2, 3.2, 0.6]]} color="#6689a3" phase={0.4} reverse />}
     </group>
   )
 }

@@ -488,7 +488,26 @@ button:focus-visible, select:focus-visible, input:focus-visible, [role='button']
 .hw2 > * { pointer-events: auto; }
 .hw-hover { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); pointer-events: none; background: #273730; color: #ecf0e9; padding: 8px 14px; border-radius: 4px; font-size: 12px; text-align: center; }
 .hw-hover span { display: block; color: #98b18d; font-size: 9px; margin-top: 3px; }
-.hw-tools { position: absolute; left: 190px; bottom: 22px; }
-.hw-drawer { left: 190px; right: auto; bottom: 64px; }
-.hw2 .lab-inspector { bottom: 22px; }
+.hw-tools { position: absolute; right: 22px; bottom: 22px; }
+.hw-drawer { right: 22px; bottom: 64px; }
+.hw2 .lab-inspector { bottom: 64px; right: 22px; }
 .hw-drawer h2, .hw-drawer li { color: #3c573c; }
+
+/* ---- vibrant pass: indigo-to-cyan accent, soft aurora glow, same layout. Tokens do most of the work. ---- */
+:root { --accent-2: #22D3EE; --grad: linear-gradient(135deg, #8B7BFF 0%, #22D3EE 100%); }
+:root:not([data-theme='light']) {
+  --bg: #070912; --surface: #0E1120; --surface-2: #141830; --surface-3: #1D2142;
+  --hud: rgba(14, 17, 32, .82); --border: rgba(160, 170, 255, .10); --border-2: rgba(160, 170, 255, .20);
+  --text: #F2F4FF; --text-2: #C0C6E8; --muted: #8A92B8;
+  --accent: #8B7BFF; --accent-soft: rgba(139, 123, 255, .16);
+  --ok: #2EF2A0; --warn: #FFC24B; --bad: #FF5C84;
+  --ok-soft: rgba(46, 242, 160, .10); --warn-soft: rgba(255, 194, 75, .10); --bad-soft: rgba(255, 92, 132, .12);
+  --track: rgba(160, 170, 255, .10); --stored: #7C86B8;
+}
+[data-theme='light'] { --accent: #5B3DF5; --accent-soft: rgba(91, 61, 245, .09); --accent-2: #0891B2; --grad: linear-gradient(135deg, #5B3DF5 0%, #0891B2 100%); }
+html { background: radial-gradient(900px 520px at 10% -8%, rgba(139, 123, 255, .20), transparent 60%), radial-gradient(800px 520px at 96% 4%, rgba(34, 211, 238, .13), transparent 60%), var(--bg); }
+:root[data-theme='light'] { background: var(--bg); }
+.brand .mark { background: var(--grad); color: #fff; box-shadow: 0 0 18px rgba(139, 123, 255, .5); }
+.tabs button.on, .seg button.on { background: var(--grad); color: #fff; box-shadow: 0 4px 14px -4px rgba(139, 123, 255, .6); }
+.rtank i, .bar > i, .used, .req i { background: var(--grad); }
+.kpis b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
