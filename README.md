@@ -202,4 +202,4 @@ Hover a part for its name; click it for pins, a short explanation and the live r
 **Water quality** tabs are unchanged.
 
 Pins in the combined wiring: flow 27, pressure 32 (moved from 34, which now reads TDS), TDS 34, turbidity 35,
-DS18B20 4, line-valve relay 26, source-valve relay 25. The Wokwi sketch still uses the single-box pins.
+DS18B20 4, line-valve relay 26, source-valve relay 25. The Wokwi project in `wokwi/` uses these same pins.

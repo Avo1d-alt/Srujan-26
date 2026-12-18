@@ -1,5 +1,7 @@
 """Read-only feed for the Wokwi ESP32 simulation. Run on its own port and tunnel THIS port, never the main API
-(which has the chaos / reset buttons). One line per request: flow_lpm,pressure_bar,level_pct,valve_open,sim_time
+(which has the chaos / reset buttons). One line per request, pipe side then water-quality side:
+   flow_lpm,pressure_bar,level_pct,valve_open,tds_ppm,turbidity_ntu,temp_c,source_valve_open,sim_time
+(level_pct and turbidity_ntu are -1 when the node has no tank / the turbidity sensor has dropped out)
    python signals.py            ->  http://127.0.0.1:8001/signals/B3?key=<SIGNAL_KEY>
 """
 import json
@@ -43,7 +45,11 @@ def line(node):
     flow, press, level, valve = ids(node)
     r = s["readings"]
     is_open = s["pump"] == "ON" if valve == "pump" else s["valves"].get(valve) == "OPEN"
-    return f'{r.get(flow, 0):.2f},{r.get(press, 0):.3f},{r.get(level, -1) if level else -1:.1f},{int(is_open)},{s["sim_time"]}'
+    q = s.get("quality") or {}                      # the water-quality station is campus-wide, so every node reports it
+    qr = q.get("reading") or {}
+    ntu = qr.get("turbidity_ntu")
+    return (f'{r.get(flow, 0):.2f},{r.get(press, 0):.3f},{r.get(level, -1) if level else -1:.1f},{int(is_open)},'
+            f'{qr.get("tds_ppm", 0):.1f},{-1 if ntu is None else ntu:.2f},{qr.get("temperature_c", 25):.1f},{int(q.get("valve") == "OPEN")},{s["sim_time"]}')
 
 
 class H(BaseHTTPRequestHandler):
