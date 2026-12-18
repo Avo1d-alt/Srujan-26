@@ -148,7 +148,7 @@ function GlbBody({ url, size, rot, flat, anchor, onAnchor }: { url: string; size
 /** Draws /models/hw/<file>.glb scaled so its longest side is `size`, sitting on y=0; else `fallback`. */
 const FLIP: V3 = [Math.PI, 0, 0]
 const NO_ROT: V3 = [0, 0, 0]   // a stable default: a fresh [] each render would rebuild the model every frame
-function Fitted({ file, size, rot = NO_ROT, flat, anchor, onAnchor, fallback }: { file: string; size: number; rot?: V3; flat?: boolean; anchor?: string; onAnchor?: (a: Anchor) => void; fallback: React.ReactNode }) {
+export function Fitted({ file, size, rot = NO_ROT, flat, anchor, onAnchor, fallback }: { file: string; size: number; rot?: V3; flat?: boolean; anchor?: string; onAnchor?: (a: Anchor) => void; fallback: React.ReactNode }) {
   const url = `/models/hw/${file}.glb`
   const ok = useFileExists(url)
   return ok ? <SceneBoundary fallback={fallback}><Suspense fallback={fallback}><GlbBody url={url} size={size} rot={rot} flat={flat} anchor={anchor} onAnchor={onAnchor} /></Suspense></SceneBoundary> : <>{fallback}</>
