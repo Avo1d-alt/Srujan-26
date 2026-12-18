@@ -22,6 +22,9 @@ import db
 import network as N
 import notify
 from brain import TARIFF_PER_KL, Brain, public
+
+# Frames pushed to browsers per second. The sim still ticks at speed.
+PUSH_HZ = 10
 from insights import Insights
 from simulator import Simulator
 
@@ -156,12 +159,22 @@ class Twin:
                 self.clients.discard(ws)
 
     async def loop(self):
+        last_push = 0.0
         while True:
             if self.paused:
                 await asyncio.sleep(0.1)
                 continue
             t0 = time.perf_counter()
-            await self.broadcast(self.message(*self.tick()))
+            msg = self.message(*self.tick())
+            # /api/state always answers with the newest frame, whatever we push.
+            self.last = msg
+            # The sim ticks at `speed` per second, but the browser only needs
+            # PUSH_HZ frames a second. At 60x that is 60 -> 10 messages a second,
+            # and nothing is lost: every message carries open_alerts in full.
+            now = time.perf_counter()
+            if now - last_push >= 1.0 / PUSH_HZ:
+                last_push = now
+                await self.broadcast(msg)
             await asyncio.sleep(max(0.0, 1 / self.speed - (time.perf_counter() - t0)))
 
     def jump(self, hhmm):
