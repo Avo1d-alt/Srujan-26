@@ -36,7 +36,7 @@ const PARTS: PartInfo[] = [
     text: 'A tiny Wi-Fi computer. It reads every sensor, decides, and sends one packet to the cloud every tick.',
     how: 'Reads GPIO 27/34/5/18, drives GPIO 26 (valve relay), publishes JSON over Wi-Fi. Blue LED blinks per packet.', pin: 'USB 5 V · 3V3 out',
     live: (n) => `last packet ${n.flow} · tick ${live.tick}` },
-  { id: 'oled', title: 'Screen · SSD1306', color: COLORS.i2c, at: [-4.6, 0.2, 1.9],
+  { id: 'oled', title: 'Screen · SSD1306', color: COLORS.i2c, at: [-0.8, 0.2, 3.6],
     text: 'A 0.96″ OLED that shows the readings on site, so a plumber can read the box without a phone.',
     how: 'Talks I2C (2 wires) to the ESP32; the picture is redrawn every tick.', pin: 'SDA 21 · SCL 22',
     live: (n) => `${f1(val(n.flow))} L/min · ${val(n.pressure).toFixed(2)} bar` },
@@ -122,7 +122,8 @@ function useFileExists(url: string) {
   return ok
 }
 
-function GlbBody({ url, size, rot, flat }: { url: string; size: number; rot: V3; flat?: boolean }) {
+type Anchor = { c: V3; s: V3 }
+function GlbBody({ url, size, rot, flat, anchor, onAnchor }: { url: string; size: number; rot: V3; flat?: boolean; anchor?: string; onAnchor?: (a: Anchor) => void }) {
   const { scene } = useGLTF(url)
   const obj = useMemo(() => {
     const c = scene.clone(true)
@@ -143,14 +144,25 @@ function GlbBody({ url, size, rot, flat }: { url: string; size: number; rot: V3;
     c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
     const w = new THREE.Group(); w.add(c); return w
   }, [scene, size, rot])
+  useEffect(() => {   // where a named material ended up, so live overlays (the OLED text) can sit exactly on it
+    if (!anchor || !onAnchor) return
+    obj.updateMatrixWorld(true)
+    const b = new THREE.Box3()
+    obj.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && m.name === anchor) b.expandByObject(o) })
+    if (b.isEmpty()) return
+    b.applyMatrix4(obj.matrixWorld.clone().invert())   // back into the model's own space
+    onAnchor({ c: b.getCenter(new THREE.Vector3()).toArray() as V3, s: b.getSize(new THREE.Vector3()).toArray() as V3 })
+  }, [obj, anchor, onAnchor])
   return <primitive object={obj} />
 }
 
 /** Draws /models/hw/<file>.glb scaled so its longest side is `size`, sitting on y=0; else `fallback`. */
-function Fitted({ file, size, rot = [0, 0, 0], flat, fallback }: { file: string; size: number; rot?: V3; flat?: boolean; fallback: React.ReactNode }) {
+const FLIP: V3 = [Math.PI, 0, 0]
+const NO_ROT: V3 = [0, 0, 0]   // a stable default: a fresh [] each render would rebuild the model every frame
+function Fitted({ file, size, rot = NO_ROT, flat, anchor, onAnchor, fallback }: { file: string; size: number; rot?: V3; flat?: boolean; anchor?: string; onAnchor?: (a: Anchor) => void; fallback: React.ReactNode }) {
   const url = `/models/hw/${file}.glb`
   const ok = useFileExists(url)
-  return ok ? <Suspense fallback={fallback}><GlbBody url={url} size={size} rot={rot} flat={flat} /></Suspense> : <>{fallback}</>
+  return ok ? <Suspense fallback={fallback}><GlbBody url={url} size={size} rot={rot} flat={flat} anchor={anchor} onAnchor={onAnchor} /></Suspense> : <>{fallback}</>
 }
 
 /** H1 ESP32 DevKit V1: the brain of the box. LED blinks on every packet sent. */
@@ -416,7 +428,7 @@ function LevelSensor({ node }: { node: Node }) {
     <group position={[7, 0, 0.6]}>
       <mesh position={[0, 1.4, 0]}><cylinderGeometry args={[1.1, 1.1, 2.8, 32, 1, true]} /><meshStandardMaterial color="#dfe9f2" transparent opacity={0.3} side={THREE.DoubleSide} /></mesh>
       <mesh ref={water} position={[0, 1, 0]}><cylinderGeometry args={[1.02, 1.02, 2.6, 32]} /><meshStandardMaterial color={COLORS.water} transparent opacity={0.8} /></mesh>
-      <group position={[0, 3.3, 0]}><Fitted file="hcsr04" size={1.5} rot={[Math.PI, 0, 0]} fallback={<mesh position={[0, 0.25, 0]} castShadow><cylinderGeometry args={[0.28, 0.28, 0.5, 24]} /><meshStandardMaterial color="#1b1b1b" /></mesh>} /></group>
+      <group position={[0, 3.3, 0]}><Fitted file="hcsr04" size={1.5} rot={FLIP} fallback={<mesh position={[0, 0.25, 0]} castShadow><cylinderGeometry args={[0.28, 0.28, 0.5, 24]} /><meshStandardMaterial color="#1b1b1b" /></mesh>} /></group>
       <group ref={rings}>
         {[0, 1, 2].map((i) => (
           <mesh key={i} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.45, 0.025, 6, 32]} /><meshBasicMaterial color="#8E6CEF" transparent /></mesh>
@@ -430,6 +442,7 @@ function LevelSensor({ node }: { node: Node }) {
 
 /** H8 OLED: shows the readings on site (texture redrawn each tick). */
 function Oled({ node }: { node: Node }) {
+  const [fit, setFit] = useState<Anchor | null>(null)
   const cv = useMemo(() => { const c = document.createElement('canvas'); c.width = 256; c.height = 128; return c }, [])
   const tex = useMemo(() => new THREE.CanvasTexture(cv), [cv])
   const seen = useRef(-1)
@@ -444,10 +457,10 @@ function Oled({ node }: { node: Node }) {
     tex.needsUpdate = true
   })
   return (
-    <group position={[-4.6, 0.1, 1.9]}>
-      <Fitted file="oled" size={1.9} flat fallback={<mesh castShadow><boxGeometry args={[1.8, 0.1, 1.2]} /><meshStandardMaterial color="#0d2b52" roughness={0.5} /></mesh>} />
-      <mesh position={[0, 0.07, -0.05]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[1.5, 0.75]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
-      <Callout at={[-0.2, 0.9, 0.3]} id="oled" />
+    <group position={[-0.8, 0.1, 3.6]}>
+      <Fitted file="oled" size={2.6} flat anchor="oled_screen" onAnchor={setFit} fallback={<mesh castShadow><boxGeometry args={[1.8, 0.1, 1.2]} /><meshStandardMaterial color="#0d2b52" roughness={0.5} /></mesh>} />
+      <mesh position={fit ? [fit.c[0], fit.c[1] + fit.s[1] / 2 + 0.004, fit.c[2]] : [0, 0.625, 0]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={fit ? [fit.s[0] * 0.96, fit.s[2] * 0.96] : [1.7, 0.85]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
+      <Callout at={[0, 2.1, 0]} id="oled" />
     </group>
   )
 }
@@ -515,7 +528,7 @@ export function Hardware({ node }: { node: Node }) {
       <Wire from={pin(-0.5, 2.05)} to={[-1.7, PIPE_Y + 2.15, PIPE_Z]} color={COLORS.analog} lift={1.4} />
       <Wire from={pin(1.2, 2.05)} to={[3.8, 0.3, 1.9]} color={COLORS.i2c} lift={0.8} />
       <Wire from={[4.2, 0.3, 1.6]} to={[3, PIPE_Y + 0.95, PIPE_Z + 0.55]} color={COLORS.power} lift={1.2} />
-      <Wire from={pin(-2.2, 2.05)} to={[-4.6, 0.25, 1.6]} color={COLORS.i2c} lift={0.6} />
+      <Wire from={pin(-2.2, 2.05)} to={[-1.0, 0.3, 3.2]} color={COLORS.i2c} lift={0.6} />
       {node.level && <Wire from={pin(2.2, 2.05)} to={[5.4, 0.25, 1.8]} color={COLORS.signal} lift={0.8} />}
       {node.level && <Wire from={[5.9, 0.25, 1.8]} to={[7, 3.4, 0.6]} color={COLORS.gnd} lift={1} />}
     </group>
