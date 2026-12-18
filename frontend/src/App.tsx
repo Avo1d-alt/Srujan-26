@@ -25,7 +25,7 @@ function Lights({ outdoor }: { outdoor: boolean }) {
   const { scene } = useThree()
   const amb = useRef<THREE.AmbientLight>(null!)
   const sun = useRef<THREE.DirectionalLight>(null!)
-  const c = useMemo(() => ({ day: new THREE.Color(COLORS.bg), night: new THREE.Color('#182131'), warm: new THREE.Color('#ffd9b0'),
+  const c = useMemo(() => ({ day: new THREE.Color(COLORS.bg), night: new THREE.Color('#04070A'), warm: new THREE.Color('#ffd9b0'),
     white: new THREE.Color('#ffffff'), bg: new THREE.Color(), cur: 1 }), [])
   useFrame((_, dt) => {
     let f = 1
@@ -44,7 +44,7 @@ function Lights({ outdoor }: { outdoor: boolean }) {
   })
   return (
     <>
-      <fog attach="fog" args={[COLORS.bg, 140, 260]} />
+      <fog attach="fog" args={[COLORS.bg, 120, 300]} />
       <ambientLight ref={amb} intensity={0.55} />
       <directionalLight ref={sun} position={[40, 80, 30]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-90} shadow-camera-right={90} shadow-camera-top={70} shadow-camera-bottom={-70} />

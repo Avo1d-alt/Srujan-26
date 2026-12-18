@@ -52,7 +52,7 @@ export const pathLength = (path: V3[]) => path.slice(1).reduce((s, p, i) => s + 
 export const COLORS = {
   // Deep water palette. bg is the sky and the scene clear colour, so the whole
   // 3D world sits on the same navy the dashboard uses.
-  bg: '#0B1F2E', ground: '#12303F', pipe: '#35647A', water: '#6FD3F2', alert: '#FF6B5A', warn: '#F0B53A', ok: '#3FD3BE',
+  bg: '#04070A', ground: '#0B1D26', pipe: '#35647A', water: '#6FD3F2', alert: '#FF6B5A', warn: '#F0B53A', ok: '#3FD3BE',
   power: '#FF6B5A', gnd: '#8FA9BC', signal: '#F0B53A', analog: '#3FD3BE', i2c: '#A78BFA',
 }
 
