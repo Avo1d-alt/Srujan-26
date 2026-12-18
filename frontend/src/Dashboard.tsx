@@ -21,17 +21,21 @@ const day = (ts: string) => new Date(ts).toLocaleDateString('en-IN', { day: 'num
 function Kpis() {
   const m = useLive(1000)
   const sc = usePoll<Scores>('/api/scores', 5000)
-  const fc = usePoll<Forecast>('/api/forecast', 30000)
-  const acc = usePoll<Score>('/api/score', 0)
+  // Four numbers, not six. These are the ones a judge should be able to read
+  // from across the room; the rest live in the panels that explain them.
   const items: [string, string, string?][] = [
-    ['Water saving score', sc ? `${sc.campus}/100` : '…', sc && sc.campus < 80 ? 'bad' : 'good'],
-    ['Lost to faults', m ? rs(m.totals.rupees_lost) : '…', m && m.totals.rupees_lost > 0 ? 'bad' : undefined],
-    ['Saved by auto-response', m ? kl(m.totals.litres_saved) : '…', 'good'],
-    ['Open alerts', m ? String(m.open_alerts.length) : '…', m && m.open_alerts.length ? 'bad' : 'good'],
-    ['Next 7 days demand', fc ? `${kl(fc.next_7d_litres)} (${fc.change_pct > 0 ? '+' : ''}${fc.change_pct}%)` : '…'],
-    ['Detector precision', acc ? `${Math.round(acc.precision * 1000) / 10}%` : 'run benchmark', 'good'],
+    ['Water saving score', sc ? `${sc.campus}` : '\u2026', sc && sc.campus < 80 ? 'bad' : 'good'],
+    ['Unexplained loss', m ? `${(m.readings['M0'] ?? 0).toFixed(1)}` : '\u2026', undefined],
+    ['Lost to faults', m ? rs(m.totals.rupees_lost) : '\u2026', m && m.totals.rupees_lost > 0 ? 'bad' : undefined],
+    ['Open alerts', m ? String(m.open_alerts.length) : '\u2026', m && m.open_alerts.length ? 'bad' : 'good'],
   ]
-  return <div className="kpis">{items.map(([k, v, c]) => <div key={k} className={`kpi-card ${c ?? ''}`}><small>{k}</small><b>{v}</b></div>)}</div>
+  return (
+    <div className="kpis">
+      {items.map(([k, v, c]) => (
+        <div key={k} className={`kpi-card ${c ?? ''}`}><small>{k}</small><b>{v}</b></div>
+      ))}
+    </div>
+  )
 }
 
 function History({ b, name }: { b: string; name: string }) {

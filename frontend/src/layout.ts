@@ -50,8 +50,10 @@ export function along(path: V3[], t: number): V3 {
 export const pathLength = (path: V3[]) => path.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - path[i][0], p[2] - path[i][2]), 0)
 
 export const COLORS = {
-  bg: '#F6EFE4', ground: '#EDE3D3', pipe: '#A9BCCB', water: '#3D9BFF', alert: '#E5484D', warn: '#F0B53A', ok: '#2BB3A3',
-  power: '#E5484D', gnd: '#2F3547', signal: '#F0B53A', analog: '#2BB3A3', i2c: '#8E6CEF',
+  // Deep water palette. bg is the sky and the scene clear colour, so the whole
+  // 3D world sits on the same navy the dashboard uses.
+  bg: '#0B1F2E', ground: '#12303F', pipe: '#35647A', water: '#6FD3F2', alert: '#FF6B5A', warn: '#F0B53A', ok: '#3FD3BE',
+  power: '#FF6B5A', gnd: '#8FA9BC', signal: '#F0B53A', analog: '#3FD3BE', i2c: '#A78BFA',
 }
 
 /** Which pipes / buildings have an open alert (what the system has detected). */

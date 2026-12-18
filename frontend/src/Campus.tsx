@@ -74,7 +74,7 @@ function Spray({ at, strength }: { at: V3; strength: number }) {
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, N]}>
       <sphereGeometry args={[0.13, 6, 6]} />
-      <meshStandardMaterial color="#7cc4ff" transparent opacity={0.85} emissive="#3D9BFF" emissiveIntensity={0.6} />
+      <meshStandardMaterial color="#9FE0F5" transparent opacity={0.85} emissive="#6FD3F2" emissiveIntensity={0.6} />
     </instancedMesh>
   )
 }
@@ -164,13 +164,13 @@ function BuildingBlock({ b }: { b: Building }) {
       {/* rooftop tank: glass shell + water column at the live level */}
       <mesh position={[2, h + 1.4, 0]} castShadow>
         <cylinderGeometry args={[1.5, 1.5, 2.4, 24, 1, true]} />
-        <meshStandardMaterial color="#dfe9f2" transparent opacity={0.35} side={THREE.DoubleSide} />
+        <meshStandardMaterial color="#3E6274" transparent opacity={0.35} side={THREE.DoubleSide} />
       </mesh>
       <mesh ref={water} position={[2, h + 1.4, 0]}>
         <cylinderGeometry args={[1.38, 1.38, 2.2, 24]} />
         <meshStandardMaterial ref={waterMat} color={COLORS.water} transparent opacity={0.85} />
       </mesh>
-      <mesh position={[2, h + 0.15, 0]}><cylinderGeometry args={[1.6, 1.6, 0.3, 24]} /><meshStandardMaterial color="#8b98a5" /></mesh>
+      <mesh position={[2, h + 0.15, 0]}><cylinderGeometry args={[1.6, 1.6, 0.3, 24]} /><meshStandardMaterial color="#4A6B7C" /></mesh>
       <Html position={[0, h + 4.2, 0]} center distanceFactor={60} zIndexRange={[10, 0]}>
         <div ref={label} className="tag" />
       </Html>
@@ -206,7 +206,7 @@ function Pump({ at }: { at: V3 }) {
   useFrame((_, dt) => { if (live.msg?.pump === 'ON') rotor.current.rotation.x += dt * 12 })
   return (
     <group position={at}>
-      <RoundedBox args={[6, 3, 5]} radius={0.3} position={[0, 1.5, 0]} castShadow><meshStandardMaterial color="#d9e2ea" /></RoundedBox>
+      <RoundedBox args={[6, 3, 5]} radius={0.3} position={[0, 1.5, 0]} castShadow><meshStandardMaterial color="#2B4A5C" /></RoundedBox>
       <mesh position={[3.2, 1.5, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[1.1, 1.1, 1.4, 24]} /><meshStandardMaterial color="#2f6fb0" metalness={0.4} /></mesh>
       <mesh ref={rotor} position={[4, 1.5, 0]}>
         <boxGeometry args={[0.15, 1.8, 0.3]} /><meshStandardMaterial color="#F0B53A" />
@@ -234,7 +234,7 @@ function SensorBox({ node, onOpen }: { node: Node; onOpen: (n: Node) => void }) 
         <meshStandardMaterial color={hover ? '#ffffff' : '#c9ced4'} emissive={hover ? '#3D9BFF' : '#000'} emissiveIntensity={hover ? 0.3 : 0} />
       </RoundedBox>
       <mesh position={[0.45, 0.9, 0]}><cylinderGeometry args={[0.04, 0.04, 0.8]} /><meshStandardMaterial color="#333" /></mesh>
-      <mesh position={[-0.35, 0.2, 0.41]}><sphereGeometry args={[0.09]} /><meshStandardMaterial ref={led} color="#3D9BFF" emissive="#3D9BFF" toneMapped={false} /></mesh>
+      <mesh position={[-0.35, 0.2, 0.41]}><sphereGeometry args={[0.09]} /><meshStandardMaterial ref={led} color="#3D9BFF" emissive="#6FD3F2" toneMapped={false} /></mesh>
       {/* always mounted, shown on hover: mounting/unmounting drei Html on every hover makes React warn */}
       <Html position={[0, 1.8, 0]} center distanceFactor={40} zIndexRange={[10, 0]}>
         <div className={`tag ${hover ? '' : 'hidden'}`}><b>{node.label}</b><span>{val(node.flow).toFixed(1)} L/min · {val(node.pressure).toFixed(2)} bar</span><em>click to open the hardware</em></div>
@@ -268,20 +268,20 @@ function Scenery() {
   return (
     <group>
       <instancedMesh ref={trunk} args={[undefined, undefined, trees.length]} castShadow>
-        <cylinderGeometry args={[0.25, 0.35, 2, 8]} /><meshStandardMaterial color="#8a6a4a" />
+        <cylinderGeometry args={[0.25, 0.35, 2, 8]} /><meshStandardMaterial color="#3A4A55" />
       </instancedMesh>
       <instancedMesh ref={crown} args={[undefined, undefined, trees.length]} castShadow>
-        <icosahedronGeometry args={[1.8, 0]} /><meshStandardMaterial color="#7fb069" flatShading />
+        <icosahedronGeometry args={[1.8, 0]} /><meshStandardMaterial color="#2E6B5A" flatShading />
       </instancedMesh>
       {/* main road through the middle, with dashed centre line */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.02, 0]} receiveShadow><planeGeometry args={[80, 5]} /><meshStandardMaterial color="#c9bfb0" /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.02, 0]} receiveShadow><planeGeometry args={[80, 5]} /><meshStandardMaterial color="#1B3A4A" /></mesh>
       {Array.from({ length: 16 }, (_, i) => (
-        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-23 + i * 5, 0.03, 0]}><planeGeometry args={[2.2, 0.25]} /><meshStandardMaterial color="#fffaf2" /></mesh>
+        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[-23 + i * 5, 0.03, 0]}><planeGeometry args={[2.2, 0.25]} /><meshStandardMaterial color="#2E5A6E" /></mesh>
       ))}
       {/* lawns behind the buildings */}
       {[-1, 1].map((s) => (
         <mesh key={s} rotation={[-Math.PI / 2, 0, 0]} position={[20, 0.015, s * 33]} receiveShadow>
-          <planeGeometry args={[70, 10]} /><meshStandardMaterial color="#cfe0b4" />
+          <planeGeometry args={[70, 10]} /><meshStandardMaterial color="#17362F" />
         </mesh>
       ))}
     </group>
