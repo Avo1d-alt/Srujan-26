@@ -18,24 +18,64 @@ function curve(path: V3[]) {
   return c
 }
 
+// How far (0..1) the water has travelled along each pipe, and the level each building tank shows. Pipes start empty:
+// the water front leaves the pump at the real flow velocity, fills the trunk, then each zone header, then each building
+// branch, and a tank only starts filling once the water reaches its inlet. Shut valves or a stopped pump drain a pipe.
+const FILL: Record<string, number> = {}
+const SHOWN: Record<string, number> = {}
+const TANK_ON = new Set<string>()
+let lastSim = 0
+
+/** Starts the fill-up again when the simulation is reset (the clock jumps back). */
+function Commissioning() {
+  useFrame(() => {
+    const t = live.msg ? Date.parse(live.msg.sim_time) : 0
+    if (lastSim && t && t < lastSim - 60000) { for (const k in FILL) delete FILL[k]; for (const k in SHOWN) delete SHOWN[k]; TANK_ON.clear() }
+    if (t) lastSim = t
+  })
+  return null
+}
+
+/** Which pipe feeds this one, and how far along that pipe it joins (0..1). The trunk has no parent: the pump feeds it. */
+function feeder(pipe: Pipe, all: Pipe[]): { id: string; frac: number } | null {
+  const [sx, , sz] = pipe.path[0]
+  for (const q of all) {
+    if (q.id === pipe.id || (q.path[0][0] === sx && q.path[0][2] === sz)) continue
+    const total = pathLength(q.path)
+    let run = 0
+    for (let i = 1; i < q.path.length; i++) {
+      const a = q.path[i - 1], b = q.path[i]
+      const L = Math.hypot(b[0] - a[0], b[2] - a[2])
+      const t = L ? Math.max(0, Math.min(1, ((sx - a[0]) * (b[0] - a[0]) + (sz - a[2]) * (b[2] - a[2])) / (L * L))) : 0
+      if (Math.hypot(sx - (a[0] + t * (b[0] - a[0])), sz - (a[2] + t * (b[2] - a[2]))) < 0.6) return { id: q.id, frac: (run + t * L) / total }
+      run += L
+    }
+  }
+  return null
+}
+
+const TUBE_SEGMENTS = 96
+const RADIAL = () => (lowGpu ? 10 : 20)
 const PIPE_DIAMETER = (id: string) => (id === 'T1' ? 0.1 : id.startsWith('Z') ? 0.08 : 0.05)   // metres: trunk DN100, zone headers DN80, building branches DN50 (assumed)
 const VIS_SPEED = 10      // scene units advected per (m/s) of real water velocity, so slow pipes still read as moving
 
 /** Transparent inspection pipes: a continuous water body whose texture is advected at the real
  * velocity (Q / A), with a laminar or turbulent look from the Reynolds number. Flow stops with the live meter/clock. */
-function PipeRun({ pipe }: { pipe: Pipe }) {
+function PipeRun({ pipe, all }: { pipe: Pipe; all: Pipe[] }) {
+  const parent = useMemo(() => feeder(pipe, all), [pipe, all])
   const radius = pipe.id === 'T1' ? .52 : pipe.id.startsWith('Z') ? .43 : .33
   const len = pathLength(pipe.path)
   const geometry = useMemo(() => {
     const c = curve(pipe.path)
     return {
-      shell: new THREE.TubeGeometry(c, 96, radius, lowGpu ? 10 : 20),
-      water: new THREE.TubeGeometry(c, 96, radius * .82, lowGpu ? 10 : 20),
+      shell: new THREE.TubeGeometry(c, TUBE_SEGMENTS, radius, RADIAL()),
+      water: new THREE.TubeGeometry(c, TUBE_SEGMENTS, radius * .82, RADIAL()),
     }
   }, [pipe, radius])
   useEffect(() => () => { geometry.shell.dispose(); geometry.water.dispose() }, [geometry])
   const mat = useRef<THREE.MeshStandardMaterial>(null!)
-  const uniforms = useMemo(() => ({ travel: { value: 0 }, time: { value: 0 }, turb: { value: 0 }, pipeLength: { value: len }, flowOn: { value: 0 }, tint: { value: new THREE.Color('#0879b4') } }), [len])
+  const uniforms = useMemo(() => ({ travel: { value: 0 }, fillAmt: { value: 0 }, edgeW: { value: 0.01 }, time: { value: 0 }, turb: { value: 0 }, pipeLength: { value: len }, flowOn: { value: 0 }, tint: { value: new THREE.Color('#1086c8') } }), [len])
+  uniforms.edgeW.value = 1.6 / len
   const diameter = PIPE_DIAMETER(pipe.id)
   const joints = useMemo(() => {
     const out: { position: V3; rotation: THREE.Quaternion }[] = []
@@ -61,10 +101,21 @@ function PipeRun({ pipe }: { pipe: Pipe }) {
     const U = flowing ? Q / (Math.PI * diameter * diameter / 4) : 0   // m/s
     const Re = (U * diameter) / 1.0e-6                            // water, ~20 C
     uniforms.turb.value = Math.min(1, Math.max(0, (Re - 2300) / 1700))
-    if (flowing) {
-      uniforms.travel.value += Math.sign(val(pipe.flow)) * U * VIS_SPEED * Math.min(dt, .1)
-      uniforms.time.value += Math.min(dt, .1)
+    if (live.msg) {
+      const open = !pipe.valve || live.msg.valves[pipe.valve] !== 'CLOSED'
+      const supplied = open && live.msg.pump !== 'OFF'
+      const reached = !parent || (FILL[parent.id] ?? 0) >= parent.frac - 0.002     // the water has got as far as this pipe's junction
+      const front = (Math.max(18, U * VIS_SPEED * 5) * Math.min(dt, .4)) / len        // scene units per second, as a fraction of the pipe
+      let f = FILL[pipe.id] ?? 0
+      if (!supplied) f -= front
+      else if (reached) f += front
+      FILL[pipe.id] = f = Math.min(1, Math.max(0, f))
+      uniforms.fillAmt.value = f
+      // only the filled stretch of the pipe is drawn: clip the water tube to the first f of its length
+      geometry.water.setDrawRange(0, Math.round(f * TUBE_SEGMENTS) * RADIAL() * 6)
     }
+    uniforms.time.value += Math.min(dt, .1)
+    if (flowing) uniforms.travel.value += Math.sign(val(pipe.flow)) * U * VIS_SPEED * Math.min(dt, .1)
   })
   return <group>
     <mesh geometry={geometry.water}>
@@ -72,7 +123,7 @@ function PipeRun({ pipe }: { pipe: Pipe }) {
         varying vec2 vUv; varying vec3 vNormal;
         void main() { vUv=uv; vNormal=normalize(normalMatrix*normal); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }
       `} fragmentShader={`
-        uniform float travel; uniform float time; uniform float turb; uniform float pipeLength; uniform float flowOn; uniform vec3 tint;
+        uniform float travel; uniform float fillAmt; uniform float edgeW; uniform float time; uniform float turb; uniform float pipeLength; uniform float flowOn; uniform vec3 tint;
         varying vec2 vUv; varying vec3 vNormal;
         float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -88,8 +139,12 @@ function PipeRun({ pipe }: { pipe: Pipe }) {
           float eddy = n(q) * .55 + n(q * 2.3 + 7.) * .3 + n(q * 4.7 + 3.) * .15;
           float body = smoothstep(.3, .8, mix(lam, eddy, turb));
           float wall = smoothstep(.6, 1., r);                    // slow, darker boundary layer
-          vec3 col = tint * (.5 + .5 * nv) * (1. - .3 * wall) + vec3(.35, .75, 1.) * body * 1.05 * flowOn;
-          col += vec3(.7, .9, 1.) * pow(1. - nv, 3.) * .25;      // rim light
+          float shimmer = n(vec2(vUv.x * pipeLength * .9 + time * .6, vUv.y * 6. - time * .4)) * n(vec2(vUv.x * pipeLength * .5 - time * .35, vUv.y * 9. + time * .5));
+          vec3 col = tint * (.75 + .5 * nv) * (1. - .3 * wall) + vec3(.02, .1, .16) * shimmer   // still water: blue body with a slow surface shimmer
+                   + vec3(.03, .12, .2) * body * flowOn * 2.;
+          col += vec3(.03, .14, .22) * pow(.5 + .5 * sin(x * .5 + sin(x * .11) * 2.), 3.) * flowOn;   // slugs of water travelling along
+          col += vec3(.1, .2, .3) * pow(1. - nv, 3.);      // rim light
+          col = mix(col, vec3(.6, .8, .95), smoothstep(fillAmt - edgeW, fillAmt, vUv.x) * .7);   // foamy leading edge of the water front
           gl_FragColor = vec4(col, .86);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -272,7 +327,12 @@ function BuildingBlock({ b }: { b: Building }) {
   const label = useRef<HTMLDivElement>(null!)
   const [x, z] = b.pos
   useFrame(({ clock }, dt) => {
-    const lvl = THREE.MathUtils.clamp(val('L' + b.id) / 100, 0, 1)
+    const actual = THREE.MathUtils.clamp(val('L' + b.id) / 100, 0, 1)
+    if ((FILL[b.pipe] ?? 0) >= 0.98) TANK_ON.add(b.id)             // water has reached the inlet: the tank can start filling
+    const target = TANK_ON.has(b.id) ? actual : 0
+    const from = SHOWN[b.id] ?? (TANK_ON.has(b.id) ? actual : 0)
+    const step = target - from
+    const lvl = SHOWN[b.id] = from + Math.sign(step) * Math.min(Math.abs(step), (step > 0 ? .12 : .5) * Math.min(dt, .4))
     if (!live.msg?.paused) waterTime.current += Math.min(dt, .1)
     const surfaceY = h + .3 + 2.2 * lvl
     water.current.visible = surf.current.visible = rim.current.visible = lvl > 0
@@ -338,6 +398,7 @@ function BuildingBlock({ b }: { b: Building }) {
         <torusGeometry args={[1.39, 0.035, 8, 40]} />
         <meshBasicMaterial color="#BEEBFA" transparent opacity={0.4} toneMapped={false} />
       </mesh>
+      {[.25, .5, .75].map((f) => <mesh key={f} rotation={[-Math.PI / 2, 0, 0]} position={[2, h + 0.3 + 2.2 * f, 0]}><torusGeometry args={[1.52, 0.02, 6, 40]} /><meshBasicMaterial color="#d8eef7" transparent opacity={0.35} /></mesh>)}
       <mesh position={[2, h + 0.15, 0]}><cylinderGeometry args={[1.6, 1.6, 0.3, 24]} /><meshStandardMaterial color="#93A9B6" /></mesh>
       <Html position={[0, h + 4.2, 0]} center distanceFactor={60} zIndexRange={[10, 0]}>
         <div ref={label} className="tag" />
@@ -816,7 +877,8 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
         <planeGeometry args={[600, 500]} />
         <meshStandardMaterial color={COLORS.ground} roughness={1} />
       </mesh>
-      {lay.pipes.map((p) => <PipeRun key={p.id} pipe={p} />)}
+      <Commissioning />
+      {lay.pipes.map((p) => <PipeRun key={p.id} pipe={p} all={lay.pipes} />)}
       {lay.valves.map((v) => <Valve key={v.id} id={v.id} pos={v.pos} />)}
       {lay.nodes.map((n) => <SensorBox key={n.id} node={n} onOpen={onOpenNode} />)}
       <Suspense fallback={null}>{net.buildings.map((b) => <BuildingBlock key={b.id} b={b} />)}</Suspense>
