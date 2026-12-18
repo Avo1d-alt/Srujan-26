@@ -1,0 +1,74 @@
+// UI5 chaos panel: break things on purpose (judges' favourite), control the clock, and see what's injected.
+// Presets follow the demo script (DEMO.md); "Custom" injects any fault from the contract.
+import { useState } from 'react'
+import { post, useLive, type Network } from './live'
+
+const PRESETS: { label: string; body: object; then?: object; note: string }[] = [
+  { label: '💥 Burst Zone A', body: { type: 'burst', target: 'ZA' }, note: 'Big pipe break: red pipe, valve V-A closes itself' },
+  { label: '🚽 Toilet leak Hostel B', body: { type: 'tap_left_open', target: '2', magnitude: 6 }, then: { jump_to: '02:00' }, note: 'Small leak: caught by the night check (jumps to 02:00)' },
+  { label: '💧 Hidden leak Canteen pipe', body: { type: 'leak', target: 'S3', magnitude: 20 }, note: 'Water balance finds the exact pipe' },
+  { label: '🌊 Overflow Canteen tank', body: { type: 'overflow', target: '3' }, note: 'Float valve stuck: inlet closed automatically' },
+  { label: '📟 Stuck meter Canteen', body: { type: 'sensor_fault', target: 'C3', kind: 'flatline' }, note: 'Sensor fault, NOT a leak' },
+  { label: '🚱 Supply cut 50%', body: { type: 'supply_cut', magnitude: 0.5 }, note: 'Shortage: try Fair supply on the dashboard' },
+]
+const KINDS = ['leak', 'burst', 'overflow', 'tap_left_open', 'sensor_fault', 'supply_cut']
+
+export function Chaos({ net }: { net: Network | null }) {
+  const m = useLive(500)
+  const [open, setOpen] = useState(true)
+  const [custom, setCustom] = useState(false)
+  const [f, setF] = useState({ type: 'leak', target: 'ZA', magnitude: '', kind: 'flatline', duration: '' })
+  const [msg, setMsg] = useState('')
+  const say = (t: string) => { setMsg(t); setTimeout(() => setMsg(''), 4000) }
+  const run = async (p: (typeof PRESETS)[number]) => {
+    const r = await post('/api/inject', p.body)
+    if (r.detail) return say(`⚠ ${r.detail}`)
+    if (p.then) await post('/api/sim', p.then)
+    say(`Injected: ${p.note}`)
+  }
+  const targets = f.type === 'leak' || f.type === 'burst' ? ['T1', 'ZA', 'ZB', ...(net?.buildings.map((b) => b.pipe) ?? [])]
+    : f.type === 'sensor_fault' ? ['M0', 'Z1', 'Z2', ...(net?.buildings.flatMap((b) => ['B', 'C', 'L', 'PR_B'].map((p) => p + b.id)) ?? [])]
+    : f.type === 'supply_cut' ? [''] : net?.buildings.map((b) => b.id) ?? []
+  const label = (t: string) => net?.buildings.find((b) => b.id === t || b.pipe === t)?.name.concat(t.startsWith('S') ? ' pipe' : '') ?? t
+  const injectCustom = async () => {
+    const body: Record<string, unknown> = { type: f.type, target: f.target || null }
+    if (f.magnitude) body.magnitude = Number(f.magnitude)
+    if (f.duration) body.duration_min = Number(f.duration)
+    if (f.type === 'sensor_fault') body.kind = f.kind
+    const r = await post('/api/inject', body)
+    say(r.detail ? `⚠ ${r.detail}` : `Injected ${f.type} on ${f.target || 'supply'}`)
+  }
+  return (
+    <div className={`chaos-panel ${open ? '' : 'shut'}`}>
+      <h3 onClick={() => setOpen(!open)}>🎛 Chaos panel {open ? '▾' : '▸'}</h3>
+      {open && <>
+        <div className="presets">{PRESETS.map((p) => <button key={p.label} title={p.note} onClick={() => run(p)}>{p.label}</button>)}</div>
+        <button className="link" onClick={() => setCustom(!custom)}>{custom ? '− custom fault' : '+ custom fault'}</button>
+        {custom && (
+          <div className="custom">
+            <select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, target: e.target.value === 'supply_cut' ? '' : e.target.value === 'sensor_fault' ? 'B3' : e.target.value === 'leak' || e.target.value === 'burst' ? 'ZA' : '1' })}>
+              {KINDS.map((k) => <option key={k}>{k}</option>)}</select>
+            {f.type !== 'supply_cut' && <select value={f.target} onChange={(e) => setF({ ...f, target: e.target.value })}>{targets.map((t) => <option key={t} value={t}>{label(t)}</option>)}</select>}
+            {f.type === 'sensor_fault'
+              ? <select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{['flatline', 'spike', 'dropout'].map((k) => <option key={k}>{k}</option>)}</select>
+              : f.type !== 'overflow' && <input placeholder={f.type === 'supply_cut' ? 'cut 0–1' : 'L/min'} value={f.magnitude} onChange={(e) => setF({ ...f, magnitude: e.target.value })} />}
+            <input placeholder="minutes (∞)" value={f.duration} onChange={(e) => setF({ ...f, duration: e.target.value })} />
+            <button onClick={injectCustom}>Inject</button>
+          </div>
+        )}
+        <div className="clockctl">
+          {[1, 12, 60].map((s) => <button key={s} className={m?.speed === s ? 'on' : ''} onClick={() => post('/api/sim', { speed: s })}>{s}×</button>)}
+          <button onClick={() => post('/api/sim', { paused: !m?.paused })}>{m?.paused ? '▶ Play' : '⏸ Pause'}</button>
+          <button onClick={() => post('/api/sim', { jump_to: '02:00' })}>🌙 02:00</button>
+          <button onClick={() => post('/api/sim', { jump_to: '08:00' })}>☀ 08:00</button>
+          <button className="danger" onClick={() => post('/api/reset')}>↺ Reset</button>
+        </div>
+        {(m?.faults.length ?? 0) > 0 && (
+          <div className="active">Active faults:{m!.faults.map((x) => (
+            <span key={x.id}>{x.type.replace(/_/g, ' ')} {x.target ? `· ${label(x.target)}` : ''}<button onClick={() => post(`/api/faults/${x.id}/clear`)} title="stop this fault">✕</button></span>))}</div>
+        )}
+        {msg && <p className="toast">{msg}</p>}
+      </>}
+    </div>
+  )
+}
