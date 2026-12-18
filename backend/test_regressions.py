@@ -13,6 +13,32 @@ from simulator import Simulator
 
 
 class PhysicsTests(unittest.TestCase):
+    def test_tanks_only_gain_from_delivered_water(self):
+        sim = Simulator()
+        for mode in ('pump', 'zone', 'building', 'quality'):
+            sim = Simulator()
+            if mode == 'pump': sim.pump_on = False
+            if mode == 'zone': sim.valves['V-A'] = 'CLOSED'
+            if mode == 'building': sim.valves['V-1'] = 'CLOSED'
+            if mode == 'quality': sim.quality_open = False
+            before = dict(sim.level)
+            sim.step()
+            self.assertEqual(sim.truth['inflow']['1'], 0)
+            self.assertLessEqual(sim.level['1'], before['1'])
+            for b in N.BUILDINGS:
+                i = b['id']
+                expected = before[i] + (sim.truth['inflow'][i] - sim.truth['true']['C' + i] - sim.truth['spill'][i]) * N.DT_MIN
+                self.assertAlmostEqual(sim.level[i], expected)
+
+    def test_default_supply_reaches_both_zones_under_shortage(self):
+        sim = Simulator()
+        self.assertTrue(sim.fair)
+        sim.supply_limit = .6
+        sim.step()
+        self.assertTrue(all(v > 0 for v in sim.truth['inflow'].values()))
+        shares = [sim.truth['inflow'][b['id']] / sim.recent_use[b['id']] for b in N.BUILDINGS]
+        self.assertAlmostEqual(min(shares), max(shares))
+
     def test_invalid_faults_are_rejected(self):
         for args in [dict(type='leak', target='ZA', magnitude=-1),
                      dict(type='leak', target='ZA', magnitude=float('nan')),
