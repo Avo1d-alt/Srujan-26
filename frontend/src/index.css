@@ -240,3 +240,7 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 }
 @keyframes waveDrift { from { background-position: 0 100%; } to { background-position: -1400px 100%; } }
 @media (prefers-reduced-motion: reduce) { .dash-waves { animation: none; } }
+
+/* hardware cards on the dark theme */
+.partcard .how, .partcard p.how { color: #9fb8c9; } .partcard h4 small { color: #8FA9BC; }
+.tour button { background: rgba(111, 211, 242, .14); color: #d8ecf7; } .tour button:hover, .tour button.on { background: #6FD3F2; color: #06121A; }
