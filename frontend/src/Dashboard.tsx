@@ -246,7 +246,7 @@ function Supply({ net }: { net: Network }) {
       <div className="bars">
         {net.buildings.map((b) => {
           const v = sup?.index[b.id]
-          return <div key={b.id} className="bar"><span>{b.name}</span><i style={{ width: `${(v ?? 0) * 100}%`, background: v != null && v < 0.7 ? COLORS.alert : v != null && v < 0.9 ? COLORS.warn : COLORS.ok }} /><b>{v == null ? '…' : `${Math.round(v * 100)}%`}</b></div>
+          return <div key={b.id} className="bar"><span>{b.name}</span><i style={{ width: `${(v ?? 0) * 100}%`, backgroundColor: v != null && v < 0.7 ? COLORS.alert : v != null && v < 0.9 ? COLORS.warn : COLORS.ok }} /><b>{v == null ? '…' : `${Math.round(v * 100)}%`}</b></div>
         })}
       </div>
       <p className="sub">Bar = water actually used ÷ normal use, last 24 h. Without fair sharing, buildings at the end of the line run dry first.</p>
