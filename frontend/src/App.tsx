@@ -22,16 +22,16 @@ type SceneView = Exclude<View, 'dashboard' | 'quality'>
 const isScene = (v: View): v is SceneView => v !== 'dashboard' && v !== 'quality'
 const CAMERA: Record<SceneView, [number, number, number, number, number, number]> = {
   campus: [-38, 62, 78, 2, 0, 0],
-  hardware: [0, 9, 12, 0, 0.6, 0],
+  hardware: [10, 14, 14, 0, 0.3, 0],
   journey: [0, 10, 26, 0, 1.5, 0],
 }
 
 /** Sky, fog and sun. Outdoors they follow the sim clock: day, dusk, night (jump to 02:00 goes dark). */
-function Lights({ outdoor }: { outdoor: boolean }) {
+function Lights({ outdoor, bench }: { outdoor: boolean; bench: boolean }) {
   const { scene } = useThree()
   const amb = useRef<THREE.AmbientLight>(null!)
   const sun = useRef<THREE.DirectionalLight>(null!)
-  const c = useMemo(() => ({ day: new THREE.Color(COLORS.bg), night: new THREE.Color('#93B0C2'), warm: new THREE.Color('#ffd9b0'),
+  const c = useMemo(() => ({ day: new THREE.Color(COLORS.bg), bench: new THREE.Color('#e5e9e2'), night: new THREE.Color('#93B0C2'), warm: new THREE.Color('#ffd9b0'),
     white: new THREE.Color('#ffffff'), bg: new THREE.Color(), cur: 1 }), [])
   useFrame((_, dt) => {
     let f = 1
@@ -41,7 +41,7 @@ function Lights({ outdoor }: { outdoor: boolean }) {
       f = Math.min(1, Math.max(0, (h - 5) / 2)) * Math.min(1, Math.max(0, (20 - h) / 2))
     }
     c.cur += (f - c.cur) * Math.min(1, dt * 3)
-    c.bg.lerpColors(c.night, c.day, c.cur)
+    c.bg.lerpColors(c.night, bench ? c.bench : c.day, c.cur)
     scene.background = c.bg
     if (scene.fog) (scene.fog as THREE.Fog).color.copy(c.bg)
     amb.current.intensity = 0.62 + 0.28 * c.cur
@@ -141,7 +141,7 @@ export default function App() {
         camera={{ position: [-60, 90, 110], fov: 40, near: 0.1, far: 1000 }}
         dpr={lowGpu ? 1 : [1, 1.5]}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05 }}>
-        <Lights outdoor={scene === 'campus'} />
+        <Lights outdoor={scene === 'campus'} bench={scene === 'hardware'} />
 
         <CameraControls ref={cam} makeDefault maxPolarAngle={Math.PI / 2.1} minDistance={2} maxDistance={220} />
         <Suspense fallback={null}>
