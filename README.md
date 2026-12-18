@@ -193,3 +193,13 @@ closing the source valve. All quality alerts use **within monitoring limits** or
   electrical documentation. It includes ADC1 pins, the 2:3 voltage divider, the
   DS18B20 pull-up, compatible relay-input driver, and solenoid flyback orientation.
 - Run regressions: `cd backend && python -m unittest test_quality.py test_regressions.py`.
+
+## Combined circuit
+
+The **Combined circuit** tab puts the pipe sensors (flow, pressure, tank level, line valve) and the
+water-quality probes (TDS, turbidity, temperature, source valve V-Q) on one board with a single ESP32.
+Hover a part for its name; click it for pins, a short explanation and the live reading. The **Hardware** and
+**Water quality** tabs are unchanged.
+
+Pins in the combined wiring: flow 27, pressure 32 (moved from 34, which now reads TDS), TDS 34, turbidity 35,
+DS18B20 4, line-valve relay 26, source-valve relay 25. The Wokwi sketch still uses the single-box pins.
