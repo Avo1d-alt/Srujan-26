@@ -63,8 +63,8 @@ signals those sensors would make and wires them back into the pins it reads:
 
 ## Status
 The combined version compiled and ran in Wokwi in playback mode with a short test recording: flow (up to the sensor's 30 L/min
-cap), pressure, tank, TDS, turbidity, temperature probe, and both relays all followed, including a burst with the line valve
-shut and V-Q closed. Not tested yet: the live feed through the tunnel, the OLED text layout on screen, and the full
+cap), pressure, tank, TDS, turbidity, temperature probe, and both valve states all followed in the Serial monitor, including a burst with the line valve
+shut and V-Q closed. Not checked yet: the live feed through the tunnel, the relay LEDs and OLED text on screen, and the full
 97-row `playback.h`. Wokwi's free compile takes about a minute, and the simulation runs slowly
 (a few % of real speed in a background browser tab), so give it a moment after pressing play.
 
