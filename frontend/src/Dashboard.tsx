@@ -13,6 +13,7 @@ import {
 } from './live'
 import { Icon } from './Icon'
 import { CityOverview } from './CityOverview'
+import { MlForecast } from './MlForecast'
 import { useTheme, type Palette } from './prefs'
 import { printReport } from './report'
 import { alertsFor, buildingStatus, SEV_RANK, worstTone } from './status'
@@ -436,6 +437,7 @@ function ForecastTab({ net }: { net: Network }) {
         )}
       </div>
       <Recs limit={4} />
+      <MlForecast />
     </div>
   )
 }

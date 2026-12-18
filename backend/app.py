@@ -26,6 +26,7 @@ from brain import TARIFF_PER_KL, Brain, public
 # Frames pushed to browsers per second. The sim still ticks at speed.
 PUSH_HZ = 10
 from insights import Insights
+from ml_forecast import demand_7d, forecast_24h
 from simulator import Simulator
 from quality import QualityStation
 
@@ -591,6 +592,28 @@ async def forecast(building: str = "campus"):
     if f is None:
         raise HTTPException(409, "not enough history yet")
     return f
+
+
+@app.get("/api/ml/demand")
+def ml_demand():
+    """Next 7 days of water demand per building and for the campus, from the trained model."""
+    try:
+        return demand_7d()
+    except FileNotFoundError:
+        raise HTTPException(503, "demand model missing: run python ml_forecast.py")
+    except Exception as e:
+        raise HTTPException(503, f"demand forecast unavailable: {e}")
+
+
+@app.get("/api/ml/forecast")
+def ml_forecast(points: int = 48):
+    """24-hour tank-level forecast per building from the trained model (ml_forecast.py)."""
+    try:
+        return forecast_24h(points=max(12, min(points, 96)))
+    except FileNotFoundError:
+        raise HTTPException(503, "forecast model missing: run python ml_forecast.py")
+    except Exception as e:                       # never take the dashboard down for a forecast
+        raise HTTPException(503, f"forecast unavailable: {e}")
 
 
 @app.get("/api/patterns")

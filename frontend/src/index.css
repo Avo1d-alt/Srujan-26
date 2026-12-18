@@ -648,3 +648,32 @@ button:focus-visible, select:focus-visible, input:focus-visible, [role='button']
 .local-controls .refill-now { grid-column: 1/-1; background: #eef6f5; color: #608f84; border-color: #dcece7; }
 .forecast-range-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 10px; color: #8a9ca9; font-size: 11px; }.forecast-range-bar > div { display: flex; gap: 3px; padding: 2px; border: 1px solid #e4eaee; border-radius: 7px; }.forecast-range-bar button { font-size: 10px; padding: 5px 9px; background: none; border: 0; color: #90a0ab; }.forecast-range-bar button[aria-pressed='true'] { background: #eef5f7; color: #537989; }
 .forecast-plot-unit { font-size: 10px; color: #8b9da8; margin: 0 0 -4px 4px; }
+
+/* ---- ML tank forecast panel (MlForecast.tsx) ---- */
+.ml-fc { grid-column: 1 / -1; }
+.ml-fc .ml-badge {
+  font: 600 11px/1 var(--font-mono, ui-monospace, monospace);
+  padding: 5px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--water, #3FD3BE) 16%, transparent);
+  color: var(--water, #3FD3BE); white-space: nowrap;
+}
+.ml-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.ml-table th {
+  text-align: left; font-weight: 600; font-size: 10.5px; letter-spacing: .06em;
+  text-transform: uppercase; opacity: .55; padding: 4px 8px 6px 0;
+}
+.ml-table td { padding: 5px 8px 5px 0; border-top: 1px solid var(--border, #223); vertical-align: middle; }
+.ml-table td:nth-child(2) { width: 62px; }
+.ml-table td:nth-child(4) { width: 132px; white-space: nowrap; }
+.ml-table .spark { display: block; }
+.ml-sub { margin: 14px 0 6px; }
+.ml-days { display: flex; gap: 10px; align-items: flex-end; }
+.ml-day { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.ml-day > span {
+  width: 100%; height: 76px; display: flex; align-items: flex-end;
+  background: color-mix(in srgb, var(--border, #223) 45%, transparent);
+  border-radius: 4px; overflow: hidden;
+}
+.ml-day > span > i { display: block; width: 100%; border-radius: 4px 4px 0 0; transition: height .3s ease; }
+.ml-day b { font-size: 11.5px; }
+.ml-day small { font-size: 10px; opacity: .6; white-space: nowrap; }
