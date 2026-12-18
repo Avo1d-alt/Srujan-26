@@ -347,14 +347,10 @@ function Car({ at, rot = 0, color = '#2E5A6E' }: { at: V3; rot?: number; color?:
 function CityLife() {
   const lamps = useMemo(() => {
     const out: V3[] = []
-    // the campus road
+    // one lamp either side of every road on the shared grid, plus the campus road
+    for (const x of ROAD_X) for (let z = -88; z <= 88; z += 22) out.push([x - 3.2, 0, z], [x + 3.2, 0, z + 11])
+    for (const z of ROAD_Z) for (let x = -88; x <= 88; x += 22) out.push([x, 0, z - 3.2], [x + 11, 0, z + 3.2])
     for (let x = -34; x <= 60; x += 11) out.push([x, 0, -3.6], [x + 5, 0, 3.6])
-    // the grid streets north and south of the campus
-    for (let x = -80; x <= 90; x += 16) out.push([x, 0, -34], [x + 8, 0, 42])
-    // the north-south streets
-    for (let z = -44; z <= 50; z += 16) out.push([-58, 0, z], [74, 0, z])
-    // the ring road
-    for (let x = -70; x <= 84; x += 20) out.push([x, 0, -51.5], [x + 10, 0, 55.5])
     return out
   }, [])
   const hedge = useMemo(() => {
@@ -496,7 +492,7 @@ function Clouds() {
 
 /** A pond with a fountain: the campus has a water network, so it gets a water feature. */
 function Pond() {
-  const [cx, cz] = [-33, -16]
+  const [cx, cz] = [-30, -30]
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.026, cz]} receiveShadow>
@@ -520,7 +516,7 @@ function Pond() {
 
 /** A paved plaza with a gazebo and flower beds, for the other empty corner. */
 function Plaza() {
-  const [cx, cz] = [86, -32]
+  const [cx, cz] = [90, -30]
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.022, cz]} receiveShadow>
@@ -551,25 +547,25 @@ function Plaza() {
 /** Two plots kept clear of blocks so they can hold something other than more
  *  buildings: a utility yard on the west, a sports ground on the north-east. */
 const ZONES: { x: number; z: number; w: number; d: number }[] = [
-  { x: -48, z: 16, w: 34, d: 32 },
-  { x: 72, z: -80, w: 38, d: 24 },
-  { x: 60, z: -41, w: 40, d: 26 },
-  { x: -33, z: -16, w: 22, d: 22 },
-  { x: 86, z: -32, w: 22, d: 24 },
+  { x: -60, z: 30, w: 28, d: 28 },     // utility yard
+  { x: 60, z: -90, w: 28, d: 22 },     // sports ground
+  { x: 60, z: -60, w: 28, d: 28 },     // garden
+  { x: -30, z: -30, w: 24, d: 24 },    // pond
+  { x: 90, z: -30, w: 24, d: 24 },     // plaza
 ]
 const inZone = (x: number, z: number) =>
   ZONES.some((q) => Math.abs(x - q.x) < q.w / 2 + 6 && Math.abs(z - q.z) < q.d / 2 + 6)
 
 /** West plot: a working utility yard, because a water campus needs one. */
 function UtilityYard() {
-  const [cx, cz] = [-48, 16]
+  const [cx, cz] = [-60, 30]
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.02, cz]} receiveShadow>
-        <planeGeometry args={[34, 32]} /><meshStandardMaterial color="#B4C3CD" />
+        <planeGeometry args={[28, 28]} /><meshStandardMaterial color="#B4C3CD" />
       </mesh>
       {/* parking bays and cars */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.028, cz + 10]}><planeGeometry args={[30, 11]} /><meshStandardMaterial color="#8FA2AE" /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.028, cz + 9]}><planeGeometry args={[24, 9]} /><meshStandardMaterial color="#8FA2AE" /></mesh>
       {Array.from({ length: 6 }, (_, i) => (
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[cx - 12 + i * 5, 0.04, cz + 10]}><planeGeometry args={[0.18, 9]} /><meshStandardMaterial color="#DFE7EC" /></mesh>
       ))}
@@ -600,27 +596,27 @@ function UtilityYard() {
 
 /** North-east plot: a sports ground, so the campus reads as a place people use. */
 function SportsGround() {
-  const [cx, cz] = [72, -80]
+  const [cx, cz] = [60, -90]
   const line = '#EAF3F7'
   return (
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.02, cz]} receiveShadow>
-        <planeGeometry args={[38, 24]} /><meshStandardMaterial color="#3F8455" />
+        <planeGeometry args={[28, 22]} /><meshStandardMaterial color="#3F8455" />
       </mesh>
       {/* boundary and halfway line */}
-      {[[0, -12.4, 36, 0.25], [0, 12.4, 36, 0.25], [-17.4, 0, 0.25, 25], [17.4, 0, 0.25, 25], [0, 0, 0.25, 25]].map(([dx, dz, w, d], i) => (
+      {[[0, -10.4, 26, 0.25], [0, 10.4, 26, 0.25], [-12.4, 0, 0.25, 21], [12.4, 0, 0.25, 21], [0, 0, 0.25, 21]].map(([dx, dz, w, d], i) => (
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[cx + dx, 0.035, cz + dz]}><planeGeometry args={[w, d]} /><meshStandardMaterial color={line} /></mesh>
       ))}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.035, cz]}><ringGeometry args={[4.4, 4.65, 40]} /><meshStandardMaterial color={line} /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[cx, 0.035, cz]}><ringGeometry args={[3.2, 3.45, 40]} /><meshStandardMaterial color={line} /></mesh>
       {/* goals */}
       {[-1, 1].map((sx) => (
-        <group key={sx} position={[cx + sx * 17, 0, cz]}>
+        <group key={sx} position={[cx + sx * 12, 0, cz]}>
           {[-2.2, 2.2].map((z) => <mesh key={z} position={[0, 1.2, z]}><cylinderGeometry args={[0.09, 0.09, 2.4, 6]} /><meshStandardMaterial color="#EAF3F7" /></mesh>)}
           <mesh position={[0, 2.4, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.09, 0.09, 4.4, 6]} /><meshStandardMaterial color="#EAF3F7" /></mesh>
         </group>
       ))}
       {/* floodlights at the corners */}
-      {[[-18, -13], [18, -13], [-18, 13], [18, 13]].map(([dx, dz], i) => (
+      {[[-13, -11], [13, -11], [-13, 11], [13, 11]].map(([dx, dz], i) => (
         <group key={i} position={[cx + dx, 0, cz + dz]}>
           <mesh position={[0, 3.4, 0]}><cylinderGeometry args={[0.11, 0.14, 6.8, 6]} /><meshStandardMaterial color="#7B93A2" /></mesh>
           <mesh position={[0, 6.9, 0]}><boxGeometry args={[1.5, 0.35, 0.7]} /><meshStandardMaterial color="#D6EFFA" emissive="#9FE0F5" emissiveIntensity={0.6} toneMapped={false} /></mesh>
@@ -636,7 +632,7 @@ function Garden() {
     const out: V3[] = []
     let seed = 53
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-    for (let i = 0; i < 14; i++) out.push([46 + rnd() * 30, 0, -50 + rnd() * 18])
+    for (let i = 0; i < 12; i++) out.push([49 + rnd() * 22, 0, -72 + rnd() * 22])
     return out
   }, [])
   const ref = useRef<THREE.InstancedMesh>(null!)
@@ -647,14 +643,14 @@ function Garden() {
   }, [trees])
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.02, -41]} receiveShadow>
-        <planeGeometry args={[40, 26]} /><meshStandardMaterial color="#4F9463" />
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.02, -60]} receiveShadow>
+        <planeGeometry args={[28, 28]} /><meshStandardMaterial color="#4F9463" />
       </mesh>
       {/* paths crossing the garden */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.03, -41]}><planeGeometry args={[40, 2.2]} /><meshStandardMaterial color="#CFD9DF" /></mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.031, -41]}><planeGeometry args={[2.2, 26]} /><meshStandardMaterial color="#CFD9DF" /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.03, -60]}><planeGeometry args={[28, 2]} /><meshStandardMaterial color="#CFD9DF" /></mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[60, 0.031, -60]}><planeGeometry args={[2, 28]} /><meshStandardMaterial color="#CFD9DF" /></mesh>
       {/* hedge border */}
-      {[[40, -41, 1.2, 26], [80, -41, 1.2, 26], [60, -54, 40, 1.2], [60, -28, 40, 1.2]].map(([x, z, w, d], i) => (
+      {[[46, -60, 1, 28], [74, -60, 1, 28], [60, -74, 28, 1], [60, -46, 28, 1]].map(([x, z, w, d], i) => (
         <mesh key={i} position={[x, 0.5, z]} castShadow><boxGeometry args={[w, 1, d]} /><meshStandardMaterial color="#2F6B52" /></mesh>
       ))}
       <instancedMesh ref={ref} args={[undefined, undefined, trees.length]} castShadow>
@@ -692,60 +688,46 @@ function DummyModel({ url, spots }: { url: string; spots: { p: V3; rot: number; 
 
 /** The city around the campus: street grid, ring road and blocks built from the
  *  same six models as the campus itself. None of it carries data. */
+/** One street grid for the whole map. Roads run on these lines and every block
+ *  sits at the centre of the cell between them, so nothing can drift out of
+ *  alignment with the street it fronts. */
+const ROAD_X = [-75, -45, -15, 15, 45, 75]
+const ROAD_Z = [-75, -45, -15, 15, 45, 75]
+const CELL_X = [-90, -60, -30, 0, 30, 60, 90]
+const CELL_Z = [-90, -60, -30, 0, 30, 60, 90]
+const SPAN = 210
+
+/** The city around the campus: one street grid, blocks centred in the cells. */
 function OuterCity() {
   const groups = useMemo(() => {
     let seed = 31
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
     const spots: { p: V3; rot: number; k: number }[] = []
-    // planned grid: blocks sit on the street grid with a fixed setback, and every
-    // one is turned to face its street, so the city reads as laid out, not scattered
-    // alignment is systematic, never random: blocks on the east-west rows all face
-    // the same way, blocks on the north-south columns face the other way, so every
-    // street has a consistent frontage instead of a jumble of angles
-    const add = (x: number, z: number, rot = 0) => spots.push({
-      p: [Math.round(x / 15) * 15, 0, Math.round(z / 15) * 15],
-      rot,
-      k: 9 + rnd() * 4,
-    })
-    for (let x = -74; x <= 86; x += 15) { add(x, -60); add(x, 64) }
-    for (let z = -44; z <= 50; z += 15) { add(-84, z, Math.PI / 2); add(98, z, Math.PI / 2) }
-    add(-58, 38); add(-40, 44); add(84, 30); add(36, 50); add(60, 56)
-    // blocks filling the gaps he circled on the west side
-    add(-90, 8, Math.PI / 2); add(-90, 26, Math.PI / 2); add(-72, 20, Math.PI / 2)
+    for (const x of CELL_X) {
+      for (const z of CELL_Z) {
+        // leave the campus itself clear, and anything inside a plot zone
+        if (Math.abs(x - 20) <= 55 && Math.abs(z) <= 38) continue
+        if (inZone(x, z)) continue
+        spots.push({ p: [x, 0, z], rot: 0, k: 9 + rnd() * 4 })
+      }
+    }
     const names = ['building-j', 'building-l', 'building-e', 'building-k', 'building-i', 'building-h']
-    const kept = spots.filter((sp) => !inZone(sp.p[0], sp.p[2]))
-    return names.map((n, i) => ({ url: n, spots: kept.filter((_, j) => j % names.length === i) }))
+    return names.map((n, i) => ({ url: n, spots: spots.filter((_, j) => j % names.length === i) }))
   }, [])
   return (
     <group>
-      {/* ring road */}
-      {[[0, -54, 190, 5], [0, 58, 190, 5], [-78, 2, 5, 117], [94, 2, 5, 117]].map(([x, z, w, d], i) => (
-        <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.018, z]}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#8299A6" /></mesh>
+      {/* the grid: every road on a cell boundary, every block centred in a cell */}
+      {ROAD_X.map((x) => (
+        <group key={`vx${x}`}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.018, 0]}><planeGeometry args={[5, SPAN]} /><meshStandardMaterial color="#8299A6" /></mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.028, 0]}><planeGeometry args={[0.22, SPAN]} /><meshStandardMaterial color="#9FB2BD" /></mesh>
+        </group>
       ))}
-      {/* connector street through the empty ground north of the campus */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-30, 0.019, -46]}><planeGeometry args={[110, 4]} /><meshStandardMaterial color="#8299A6" /></mesh>
-      {Array.from({ length: 7 }, (_, i) => (
-        <mesh key={`cn${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[-74 + i * 16, 0.032, -46]}><planeGeometry args={[6, 0.22]} /><meshStandardMaterial color="#6E8593" /></mesh>
-      ))}
-      {/* streets cutting the blocks into a grid */}
-      {[[0, -36, 190, 4], [0, 40, 190, 4]].map(([x, z, w, d], i) => (
-        <mesh key={`h${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.019, z]}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#8299A6" /></mesh>
-      ))}
-      {[[-60, 2, 4, 117], [76, 2, 4, 117]].map(([x, z, w, d], i) => (
-        <mesh key={`v${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.019, z]}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#8299A6" /></mesh>
-      ))}
-      {/* lane markings on the new streets */}
-      {Array.from({ length: 12 }, (_, i) => (
-        <mesh key={`mh${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[-70 + i * 16, 0.032, -36]}><planeGeometry args={[6, 0.22]} /><meshStandardMaterial color="#6E8593" /></mesh>
-      ))}
-      {Array.from({ length: 12 }, (_, i) => (
-        <mesh key={`mh2${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[-70 + i * 16, 0.032, 40]}><planeGeometry args={[6, 0.22]} /><meshStandardMaterial color="#6E8593" /></mesh>
-      ))}
-      {Array.from({ length: 7 }, (_, i) => (
-        <mesh key={`mv${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[-60, 0.032, -48 + i * 16]}><planeGeometry args={[0.22, 6]} /><meshStandardMaterial color="#6E8593" /></mesh>
-      ))}
-      {Array.from({ length: 7 }, (_, i) => (
-        <mesh key={`mv2${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[76, 0.032, -48 + i * 16]}><planeGeometry args={[0.22, 6]} /><meshStandardMaterial color="#6E8593" /></mesh>
+      {ROAD_Z.map((z) => (
+        <group key={`hz${z}`}>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.019, z]}><planeGeometry args={[SPAN, 5]} /><meshStandardMaterial color="#8299A6" /></mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.029, z]}><planeGeometry args={[SPAN, 0.22]} /><meshStandardMaterial color="#9FB2BD" /></mesh>
+        </group>
       ))}
       <Suspense fallback={null}>
         {groups.map((g) => <DummyModel key={g.url} url={g.url} spots={g.spots} />)}
