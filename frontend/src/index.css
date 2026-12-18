@@ -111,3 +111,16 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 .resolve { margin-top: 10px; border: 0; background: #1f2a36; color: #fff; padding: 8px 14px; border-radius: 9px; cursor: pointer; font: inherit; }
 @media (max-width: 1300px) { .kpis, .cards { grid-template-columns: repeat(3, 1fr); } .row, .row.three { grid-template-columns: 1fr; } }
 .tag.hidden { display: none; }
+.pgrid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; } .pat td, .pat th { text-transform: none; white-space: nowrap; }
+.pat td.bad { color: #c0353a; font-weight: 600; } .findings { margin: 8px 0 0; padding-left: 18px; font-size: 12px; } .findings li { margin-bottom: 4px; }
+@media (max-width: 1300px) { .pgrid { grid-template-columns: 1fr; } }
+
+/* hardware view: part cards, tour */
+.callout { transition: width .15s; } .callout:not(.open) { width: auto; padding: 3px 8px; white-space: nowrap; } .callout.open { box-shadow: 0 4px 16px rgba(0, 0, 0, .22); }
+.partcard p { margin: 4px 0; line-height: 1.4; } .partcard .how { color: #6a5f53; font-size: 11px; }
+.partcard h4 small { color: #9a8f83; font-weight: 400; margin-left: 4px; }
+.tour { display: flex; gap: 5px; margin-bottom: 6px; }
+.tour button { border: 0; background: #efe5d4; border-radius: 7px; padding: 4px 9px; font: inherit; font-weight: 600; cursor: pointer; }
+.tour button:hover, .tour button.on { background: #2c7be5; color: #fff; }
+.livebar { display: flex; justify-content: space-between; align-items: center; background: #1f2a36; color: #cfe3ff; border-radius: 8px; padding: 5px 9px; font: 12px Consolas, monospace; margin-top: 6px; }
+.livebar b { color: #7fd3ff; }

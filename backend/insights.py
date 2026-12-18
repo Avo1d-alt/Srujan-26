@@ -110,6 +110,91 @@ class Insights:
             pred[h.date()] += predict(h)
         return round(100 * mean(abs(pred[d] - act[d]) / act[d] for d in act if act[d] > 0), 1)
 
+    # ---- historical consumption patterns (PS03: "analyse historical consumption patterns") -------
+    def patterns(self, days=30):
+        """What the last `days` whole days of consumption say, per building and for the campus."""
+        bids = [b["id"] for b in N.BUILDINGS]
+        daily, by_hour, n_hour, wk, we, night = {}, {}, {}, {}, {}, {}
+        for i in bids:
+            per_day = defaultdict(list)
+            for h, v in self.hourly[i]:
+                per_day[h.date()].append((h, v))
+            whole = sorted(d for d, rows in per_day.items() if len(rows) == 24)[-days:]
+            daily[i] = {d: sum(v for _, v in per_day[d]) * 60 for d in whole}
+            by_hour[i], n_hour[i] = [0.0] * 24, [0] * 24
+            for d in whole:
+                for h, v in per_day[d]:
+                    by_hour[i][h.hour] += v
+                    n_hour[i][h.hour] += 1
+            by_hour[i] = [s / n if n else 0.0 for s, n in zip(by_hour[i], n_hour[i])]
+            wk[i] = [v for d, v in daily[i].items() if d.weekday() < 5]
+            we[i] = [v for d, v in daily[i].items() if d.weekday() >= 5]
+            night[i] = mean(by_hour[i][2:4]) * 120 / mean(daily[i].values()) if daily[i] else 0.0
+        dates = sorted(set().union(*[set(daily[i]) for i in bids]))
+        if not dates:
+            return None
+        rows = []
+        for b in N.BUILDINGS:
+            i, d = b["id"], daily[b["id"]]
+            vals = [d[x] for x in dates if x in d]
+            last7, prev7 = vals[-7:], vals[-14:-7]
+            peak = max(range(24), key=lambda h: by_hour[i][h])
+            # norms are per working day for academic/canteen/workshop, so compare their weekday use
+            basis = wk[i] if b["type"] != "residential" and wk[i] else vals
+            lpcd = mean(basis) / b["occupancy"]
+            rows.append(dict(id=i, name=b["name"], type=b["type"], avg_litres_day=round(mean(vals)),
+                             weekday_litres=round(mean(wk[i])) if wk[i] else None,
+                             weekend_litres=round(mean(we[i])) if we[i] else None,
+                             peak_hour=peak, peak_lpm=round(by_hour[i][peak], 1),
+                             lpcd=round(lpcd, 1), norm_lpcd=NORM_LPCD[b["type"]],
+                             vs_norm_pct=round(100 * (lpcd / NORM_LPCD[b["type"]] - 1), 1),
+                             night_share_pct=round(100 * night[i], 1),
+                             trend_pct=round(100 * (mean(last7) / mean(prev7) - 1), 1) if prev7 else None,
+                             hourly_profile=[round(x, 2) for x in by_hour[i]]))
+        campus_day = [dict(date=x.isoformat(), weekend=x.weekday() >= 5,
+                           **{r["id"]: round(daily[r["id"]].get(x, 0)) for r in rows}) for x in dates]
+        tot = [sum(daily[i].get(x, 0) for i in bids) for x in dates]
+        wk_t = [t for x, t in zip(dates, tot) if x.weekday() < 5]
+        we_t = [t for x, t in zip(dates, tot) if x.weekday() >= 5]
+        campus = dict(days=len(dates), avg_litres_day=round(mean(tot)), max_day=dates[tot.index(max(tot))].isoformat(),
+                      max_litres=round(max(tot)), weekday_litres=round(mean(wk_t)) if wk_t else None,
+                      weekend_litres=round(mean(we_t)) if we_t else None,
+                      trend_pct=round(100 * (mean(tot[-7:]) / mean(tot[-14:-7]) - 1), 1) if len(tot) >= 14 else None)
+        return dict(campus=campus, buildings=rows, daily=campus_day, findings=self._findings(campus, rows))
+
+    @staticmethod
+    def _findings(c, rows):
+        """Plain-English takeaways, biggest first."""
+        out = []
+        if c["weekday_litres"] and c["weekend_litres"]:
+            out.append(f"The campus uses {c['weekday_litres'] / 1000:.0f} kL on a weekday and {c['weekend_litres'] / 1000:.0f} kL "
+                       f"on a weekend day ({100 * (c['weekend_litres'] / c['weekday_litres'] - 1):+.0f}%): weekend pumping "
+                       f"and tank filling can be cut accordingly.")
+        big = max(rows, key=lambda r: r["avg_litres_day"])
+        out.append(f"{big['name']} is the biggest user: {big['avg_litres_day'] / 1000:.1f} kL/day, "
+                   f"{100 * big['avg_litres_day'] / c['avg_litres_day']:.0f}% of the campus.")
+        over = [r for r in rows if r["vs_norm_pct"] > 5]
+        if over:
+            w = max(over, key=lambda r: r["vs_norm_pct"])
+            out.append(f"{w['name']} uses {w['lpcd']:.0f} L per person per day, {w['vs_norm_pct']:.0f}% above the "
+                       f"{w['norm_lpcd']} L norm.")
+        else:
+            out.append("Every building is within 5% of its litres-per-person norm.")
+        peaks = defaultdict(list)
+        for r in rows:
+            peaks[r["peak_hour"]].append(r["name"])
+        h, names = max(peaks.items(), key=lambda kv: len(kv[1]))
+        out.append(f"Demand peaks at {h:02d}:00 ({', '.join(names)}): fill tanks before then to keep pressure up.")
+        nights = [r for r in rows if r["type"] in ("academic", "workshop") and r["night_share_pct"] > 2]
+        if nights:
+            w = max(nights, key=lambda r: r["night_share_pct"])
+            out.append(f"{w['name']} still uses {w['night_share_pct']:.0f}% of its daily water between 02:00 and 04:00, "
+                       f"when it should be empty: check for leaks.")
+        if c["trend_pct"] is not None and abs(c["trend_pct"]) >= 3:
+            out.append(f"Campus use is {'up' if c['trend_pct'] > 0 else 'down'} {abs(c['trend_pct']):.0f}% "
+                       f"on the week before.")
+        return out
+
     # ---- A5 supply ---------------------------------------------------------------
     def supply_index(self):
         """Per building: water actually used / normal use over the last 24 h (1.0 = fully served)."""

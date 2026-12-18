@@ -1,9 +1,10 @@
 // View 2: inside one sensor box (PRD §8.7.2–8.7.3). Every part is drawn in code (no model files) and moves
 // with the live readings of the node the user clicked: turbine = flow, needle = pressure, sound rings = level,
 // relay + valve = valve state, LED blink + wire pulses = each packet sent.
-import { Html, RoundedBox } from '@react-three/drei'
-import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef, useState } from 'react'
+import { ContactShadows, Html, RoundedBox, useGLTF } from '@react-three/drei'
+import { useFrame, useThree } from '@react-three/fiber'
+import type { CameraControls } from '@react-three/drei'
+import { createContext, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
 import { COLORS, type Node, type V3 } from './layout'
 import { live, useLive } from './live'
@@ -21,20 +22,146 @@ function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => 
   return t
 }
 
-function Callout({ at, color, title, text }: { at: V3; color: string; title: string; text: string }) {
+// ---- selection state shared between the 3D scene and the 2D panel (hover, click-to-focus, tour, exploded view)
+const hw = { sel: null as string | null, hover: null as string | null, explode: false, home: 0 }
+let snap = { ...hw }
+const subs = new Set<() => void>()
+function setHw(p: Partial<typeof hw>) { Object.assign(hw, p); snap = { ...hw }; subs.forEach((f) => f()) }
+const useHw = () => useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb) } }, () => snap)
+
+type PartInfo = { id: string; title: string; color: string; at: V3; text: string; how: string; pin: string; live: (n: Node) => string; level?: boolean }
+const f1 = (x: number) => x.toFixed(1)
+const PARTS: PartInfo[] = [
+  { id: 'esp32', title: 'ESP32 · the brain', color: COLORS.water, at: [0, 0.3, 0.4],
+    text: 'A tiny Wi-Fi computer. It reads every sensor, decides, and sends one packet to the cloud every tick.',
+    how: 'Reads GPIO 27/34/5/18, drives GPIO 26 (valve relay), publishes JSON over Wi-Fi. Blue LED blinks per packet.', pin: 'USB 5 V · 3V3 out',
+    live: (n) => `last packet ${n.flow} · tick ${live.tick}` },
+  { id: 'oled', title: 'Screen · SSD1306', color: COLORS.i2c, at: [-4.6, 0.2, 1.9],
+    text: 'A 0.96″ OLED that shows the readings on site, so a plumber can read the box without a phone.',
+    how: 'Talks I2C (2 wires) to the ESP32; the picture is redrawn every tick.', pin: 'SDA 21 · SCL 22',
+    live: (n) => `${f1(val(n.flow))} L/min · ${val(n.pressure).toFixed(2)} bar` },
+  { id: 'flow', title: 'Flow sensor · YF-S201', color: COLORS.signal, at: [-5, 0.9, -2.6],
+    text: 'A little wheel spins with the water. Every turn sends one electrical pulse. Faster wheel = more flow.',
+    how: 'Hall sensor counts pulses; L/min = pulses per second ÷ 7.5. Leaks show up as flow that nobody used.', pin: 'Signal GPIO 27',
+    live: (n) => `${f1(val(n.flow))} L/min` },
+  { id: 'pressure', title: 'Pressure sensor', color: COLORS.analog, at: [-1.8, 1.8, -2.6],
+    text: 'Measures how hard the water pushes on the pipe. A sudden drop usually means a burst.',
+    how: '0.5–4.5 V analogue signal read on an ADC1 pin (ADC2 stops working while Wi-Fi is on).', pin: 'Signal GPIO 34',
+    live: (n) => `${val(n.pressure).toFixed(2)} bar` },
+  { id: 'valve', title: 'Water valve · solenoid', color: COLORS.power, at: [3, 1.2, -2.6],
+    text: 'An electric tap. When the brain spots a burst it shuts this valve by itself, in seconds.',
+    how: '12 V coil: powered = open, unpowered = closed (normally closed type). The relay switches the 12 V.', pin: 'via relay · GPIO 26',
+    live: (n) => (n.valve ? live.msg?.valves[n.valve] : live.msg?.pump) ?? '–' },
+  { id: 'relay', title: 'Relay module', color: COLORS.i2c, at: [4.4, 0.4, 1.9],
+    text: 'The ESP32 only makes 3.3 V, too weak for a valve. The relay is a switch the ESP32 flips to feed the valve 12 V.',
+    how: 'GPIO 26 high → coil clicks → 12 V reaches the valve. LED: green = open, red = closed.', pin: 'IN GPIO 26',
+    live: (n) => ((n.valve ? live.msg?.valves[n.valve] : live.msg?.pump) === 'CLOSED' || live.msg?.pump === 'OFF' ? 'valve CLOSED' : 'valve OPEN') },
+  { id: 'level', title: 'Level sensor · JSN-SR04T', color: COLORS.i2c, at: [7, 1.8, 0.6], level: true,
+    text: 'Sends a sound pulse down onto the water and times the echo. Longer echo = emptier tank.',
+    how: 'Waterproof ultrasonic probe. distance = echo time × 343 m/s ÷ 2. ECHO is 5 V, so a divider drops it to 3.3 V.', pin: 'TRIG 5 · ECHO 18',
+    live: (n) => `${val(n.level).toFixed(0)} % full` },
+]
+const info = (id: string) => PARTS.find((p) => p.id === id)!
+
+const ActiveCtx = createContext(false)
+
+function Callout({ at, id }: { at: V3; id: string }) {
+  const active = useContext(ActiveCtx)
+  const { color, title, text } = info(id)
   return (
     <Html position={at} distanceFactor={12} zIndexRange={[10, 0]}>
-      <div className="callout"><i style={{ background: color }} /><div><b>{title}</b><span>{text}</span></div></div>
+      <div className={`callout ${active ? 'open' : ''}`}><i style={{ background: color }} /><div><b>{title}</b>{active && <span>{text}</span>}</div></div>
     </Html>
   )
+}
+
+/** Wraps one part: hover glow box, click to focus, and the exploded-view lift. */
+function Part({ id, lift = [0, 0, 0], children }: { id: string; lift?: V3; children: React.ReactNode }) {
+  const s = useHw()
+  const g = useRef<THREE.Group>(null!)
+  const inner = useRef<THREE.Group>(null!)
+  const box = useRef<THREE.LineSegments>(null!)
+  const active = s.hover === id || s.sel === id
+  const tmp = useMemo(() => new THREE.Vector3(), [])
+  const b3 = useMemo(() => new THREE.Box3(), [])
+  const edges = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), [])
+  useFrame((_, dt) => {
+    g.current.position.lerp(tmp.set(...lift).multiplyScalar(s.explode ? 1 : 0), Math.min(1, dt * 5))
+    box.current.visible = active
+    if (active) {
+      b3.setFromObject(inner.current)
+      b3.getCenter(tmp); g.current.worldToLocal(tmp)
+      box.current.position.copy(tmp)
+      b3.getSize(box.current.scale).addScalar(0.12)
+    }
+  })
+  const col = info(id).color
+  return (
+    <group ref={g}>
+      <group ref={inner}
+        onPointerOver={(e) => { e.stopPropagation(); setHw({ hover: id }); document.body.style.cursor = 'pointer' }}
+        onPointerOut={() => { setHw({ hover: hw.hover === id ? null : hw.hover }); document.body.style.cursor = '' }}
+        onClick={(e) => { e.stopPropagation(); setHw({ sel: hw.sel === id ? null : id }) }}>
+        <ActiveCtx.Provider value={active}>{children}</ActiveCtx.Provider>
+      </group>
+      <lineSegments ref={box} geometry={edges} visible={false}><lineBasicMaterial color={col} toneMapped={false} /></lineSegments>
+    </group>
+  )
+}
+
+// ---- real 3D models (glTF), if the file is in public/models/hw/. Otherwise the code-drawn part is used.
+const known = new Map<string, Promise<boolean>>()
+function useFileExists(url: string) {
+  const [ok, setOk] = useState(false)
+  useEffect(() => {
+    let on = true
+    if (!known.has(url)) known.set(url, fetch(url, { method: 'HEAD' }).then((r) => r.ok && !(r.headers.get('content-type') || '').includes('html')).catch(() => false))
+    known.get(url)!.then((v) => { if (on) setOk(v) })
+    return () => { on = false }
+  }, [url])
+  return ok
+}
+
+function GlbBody({ url, size, rot, flat }: { url: string; size: number; rot: V3; flat?: boolean }) {
+  const { scene } = useGLTF(url)
+  const obj = useMemo(() => {
+    const c = scene.clone(true)
+    c.rotation.set(...rot)
+    if (flat) {   // lay a board down whatever way the file was exported: longest side → X, thinnest → Y
+      const d = new THREE.Box3().setFromObject(c).getSize(new THREE.Vector3()).toArray()
+      const o = [0, 1, 2].sort((a, b) => d[b] - d[a])
+      const row = (i: number) => new THREE.Vector3().setComponent(o[i], 1)
+      const m = new THREE.Matrix4().makeBasis(row(0), row(2), row(1)).transpose()
+      if (m.determinant() < 0) m.premultiply(new THREE.Matrix4().makeScale(1, 1, -1))
+      c.quaternion.premultiply(new THREE.Quaternion().setFromRotationMatrix(m))
+    }
+    const sz = new THREE.Box3().setFromObject(c).getSize(new THREE.Vector3())
+    c.scale.setScalar(size / Math.max(sz.x, sz.y, sz.z))
+    const b = new THREE.Box3().setFromObject(c)
+    const ctr = b.getCenter(new THREE.Vector3())
+    c.position.set(-ctr.x, -b.min.y, -ctr.z)
+    c.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
+    const w = new THREE.Group(); w.add(c); return w
+  }, [scene, size, rot])
+  return <primitive object={obj} />
+}
+
+/** Draws /models/hw/<file>.glb scaled so its longest side is `size`, sitting on y=0; else `fallback`. */
+function Fitted({ file, size, rot = [0, 0, 0], flat, fallback }: { file: string; size: number; rot?: V3; flat?: boolean; fallback: React.ReactNode }) {
+  const url = `/models/hw/${file}.glb`
+  const ok = useFileExists(url)
+  return ok ? <Suspense fallback={fallback}><GlbBody url={url} size={size} rot={rot} flat={flat} /></Suspense> : <>{fallback}</>
 }
 
 /** H1 ESP32 DevKit V1: the brain of the box. LED blinks on every packet sent. */
 function Esp32() {
   const led = useRef<THREE.MeshStandardMaterial>(null!)
+  const glow = useRef<THREE.PointLight>(null!)
   const seen = useRef(0)
   const silk = useMemo(() => canvasTex(512, 280, (c) => {
-    c.fillStyle = '#16191d'; c.fillRect(0, 0, 512, 280)
+    c.fillStyle = '#15181c'; c.fillRect(0, 0, 512, 280)
+    c.strokeStyle = '#2b3138'; c.lineWidth = 2
+    for (let i = 0; i < 9; i++) { c.beginPath(); c.moveTo(20, 30 + i * 28); c.lineTo(180 + (i % 3) * 40, 30 + i * 28); c.stroke() }
     c.fillStyle = '#e8e8e8'; c.font = 'bold 30px Consolas'; c.fillText('ESP32 DEVKIT V1', 40, 160)
     c.font = '18px Consolas'; c.fillText('GPIO27  GPIO34  GPIO5  GPIO18  GPIO26', 30, 210); c.fillText('3V3   GND   VIN   EN   BOOT', 30, 240)
   }), [])
@@ -43,16 +170,17 @@ function Esp32() {
     c.fillText('ESP32-WROOM', 30, 120); c.font = '18px Arial'; c.fillText('Wi-Fi · BT · 240 MHz', 40, 160)
   }), [])
   useFrame((_, dt) => {
-    if (live.tick !== seen.current) { seen.current = live.tick; led.current.emissiveIntensity = 4 }
-    led.current.emissiveIntensity = Math.max(0.1, led.current.emissiveIntensity - dt * 10)
+    if (live.tick !== seen.current) { seen.current = live.tick; if (led.current) led.current.emissiveIntensity = 4; glow.current.intensity = 6 }
+    if (led.current) led.current.emissiveIntensity = Math.max(0.1, led.current.emissiveIntensity - dt * 10)
+    glow.current.intensity = Math.max(0, glow.current.intensity - dt * 14)
   })
   const pins = Array.from({ length: 15 }, (_, i) => -2.3 + i * 0.33)
-  return (
-    <group position={[0, 0.12, 0.4]}>
-      <mesh castShadow receiveShadow><boxGeometry args={[5.4, 0.12, 2.8]} /><meshStandardMaterial map={silk} roughness={0.6} /></mesh>
+  const procedural = (
+    <group position={[0, 0.12, 0]}>
+      <RoundedBox args={[5.4, 0.12, 2.8]} radius={0.05} castShadow receiveShadow><meshPhysicalMaterial map={silk} roughness={0.45} clearcoat={0.6} clearcoatRoughness={0.3} /></RoundedBox>
       <mesh position={[1.35, 0.22, 0]} castShadow><boxGeometry args={[2.1, 0.3, 1.8]} /><meshStandardMaterial map={can} metalness={0.7} roughness={0.3} /></mesh>
       <mesh position={[2.55, 0.08, 0]}><boxGeometry args={[0.35, 0.03, 1.7]} /><meshStandardMaterial color="#c79a3c" metalness={0.8} /></mesh>
-      <mesh position={[-2.75, 0.15, 0]}><boxGeometry args={[0.4, 0.22, 0.75]} /><meshStandardMaterial color="#b9bfc6" metalness={0.9} roughness={0.2} /></mesh>
+      <mesh position={[-2.75, 0.15, 0]} castShadow><boxGeometry args={[0.4, 0.22, 0.75]} /><meshStandardMaterial color="#b9bfc6" metalness={0.9} roughness={0.2} /></mesh>
       {[-1.25, 1.25].map((z) => (
         <group key={z}>
           <mesh position={[0, -0.25, z]}><boxGeometry args={[5, 0.28, 0.25]} /><meshStandardMaterial color="#111" /></mesh>
@@ -61,7 +189,13 @@ function Esp32() {
       ))}
       {[-1.9, -1.4].map((x) => <mesh key={x} position={[x, 0.1, -0.75]}><boxGeometry args={[0.3, 0.1, 0.2]} /><meshStandardMaterial color="#222" /></mesh>)}
       <mesh position={[-1.7, 0.1, 0.7]}><boxGeometry args={[0.15, 0.06, 0.1]} /><meshStandardMaterial ref={led} color="#3D9BFF" emissive="#3D9BFF" toneMapped={false} /></mesh>
-      <Callout at={[1.4, 0.9, 0.3]} color={COLORS.water} title="ESP32 · THE BRAIN" text="Reads every sensor and sends the data over Wi-Fi every 5 min." />
+    </group>
+  )
+  return (
+    <group position={[0, 0, 0.4]}>
+      <Fitted file="esp32" size={5.6} flat fallback={procedural} />
+      <pointLight ref={glow} position={[-1.7, 0.9, 0.7]} color="#3D9BFF" distance={4} intensity={0} />
+      <Callout at={[1.4, 0.9, 0.3]} id="esp32" />
     </group>
   )
 }
@@ -111,7 +245,7 @@ function FlowSensor({ node }: { node: Node }) {
         ))}
       </group>
       <mesh position={[0, 0.72, 0]}><boxGeometry args={[0.7, 0.3, 0.5]} /><meshStandardMaterial color="#111" /></mesh>
-      <Callout at={[-1.6, 1.6, 0]} color={COLORS.signal} title="FLOW SENSOR · YF-S201" text="A wheel spins with the water; each turn sends a pulse. Faster wheel = more flow." />
+      <Callout at={[-1.6, 1.6, 0]} id="flow" />
     </group>
   )
 }
@@ -140,38 +274,51 @@ function PressureSensor({ node }: { node: Node }) {
           <mesh position={[0, 0.3, 0]}><boxGeometry args={[0.05, 0.62, 0.02]} /><meshStandardMaterial color={COLORS.alert} /></mesh>
         </group>
       </group>
-      <Callout at={[0.9, 2.8, 0]} color={COLORS.analog} title="PRESSURE SENSOR" text="Measures how hard the water pushes. A sudden drop = burst." />
+      <Callout at={[0.9, 2.8, 0]} id="pressure" />
     </group>
   )
 }
 
 /** H5 relay + H6 solenoid valve: the ESP32 can close the water itself. */
-function ValveAndRelay({ node }: { node: Node }) {
+function Valve({ node }: { node: Node }) {
   const plunger = useRef<THREE.Mesh>(null!)
-  const relayLed = useRef<THREE.MeshStandardMaterial>(null!)
   const coil = useRef<THREE.MeshStandardMaterial>(null!)
   useFrame((_, dt) => {
     const closed = node.valve ? live.msg?.valves[node.valve] === 'CLOSED' : live.msg?.pump === 'OFF'
     plunger.current.position.y += ((closed ? 0.25 : 0.75) - plunger.current.position.y) * Math.min(1, dt * 8)
-    relayLed.current.color.set(closed ? COLORS.alert : COLORS.ok)
-    relayLed.current.emissive.set(closed ? COLORS.alert : COLORS.ok)
     coil.current.emissiveIntensity = closed ? 0.5 : 0
   })
-  const label = node.valve ?? 'pump P1'
   return (
     <group>
       <group position={[3, PIPE_Y, PIPE_Z]}>
         <RoundedBox args={[1.4, 0.9, 0.9]} radius={0.1} castShadow><meshStandardMaterial color="#b08d57" metalness={0.7} roughness={0.3} /></RoundedBox>
         <mesh position={[0, 0.95, 0]} castShadow><cylinderGeometry args={[0.45, 0.45, 0.9, 24]} /><meshStandardMaterial ref={coil} color="#1d1d1d" emissive={COLORS.alert} /></mesh>
         <mesh ref={plunger} position={[0, 0.75, 0]}><cylinderGeometry args={[0.12, 0.12, 0.6]} /><meshStandardMaterial color="#c9ced4" metalness={0.9} /></mesh>
-        <Callout at={[0.9, 1.9, 0]} color={COLORS.power} title={`VALVE · ${label}`} text="An electric tap. The system closes it by itself on a burst." />
+        <Callout at={[0.9, 1.9, 0]} id="valve" />
       </group>
-      <group position={[4.4, 0.1, 1.9]}>
-        <mesh castShadow><boxGeometry args={[1.6, 0.1, 1]} /><meshStandardMaterial color="#1f5fa8" /></mesh>
-        <mesh position={[-0.2, 0.38, 0]} castShadow><boxGeometry args={[0.8, 0.65, 0.75]} /><meshStandardMaterial color="#2c7be5" /></mesh>
-        <mesh position={[0.6, 0.12, 0.3]}><sphereGeometry args={[0.07]} /><meshStandardMaterial ref={relayLed} color={COLORS.ok} emissive={COLORS.ok} emissiveIntensity={2} toneMapped={false} /></mesh>
-        <Callout at={[0.6, 0.9, 0.2]} color={COLORS.i2c} title="RELAY" text="The switch the ESP32 uses to power the 12 V valve." />
-      </group>
+    </group>
+  )
+}
+
+/** H5 relay: green LED = valve open, red = closed. */
+function Relay({ node }: { node: Node }) {
+  const relayLed = useRef<THREE.MeshStandardMaterial>(null!)
+  useFrame(() => {
+    const closed = node.valve ? live.msg?.valves[node.valve] === 'CLOSED' : live.msg?.pump === 'OFF'
+    relayLed.current.color.set(closed ? COLORS.alert : COLORS.ok)
+    relayLed.current.emissive.set(closed ? COLORS.alert : COLORS.ok)
+  })
+  const board = (
+    <group>
+      <mesh castShadow><boxGeometry args={[1.6, 0.1, 1]} /><meshStandardMaterial color="#1f5fa8" roughness={0.5} /></mesh>
+      <mesh position={[-0.2, 0.38, 0]} castShadow><boxGeometry args={[0.8, 0.65, 0.75]} /><meshStandardMaterial color="#2c7be5" roughness={0.4} /></mesh>
+    </group>
+  )
+  return (
+    <group position={[4.4, 0.1, 1.9]}>
+      <Fitted file="relay" size={1.8} fallback={board} />
+      <mesh position={[0.6, 0.18, 0.3]}><sphereGeometry args={[0.07]} /><meshStandardMaterial ref={relayLed} color={COLORS.ok} emissive={COLORS.ok} emissiveIntensity={2} toneMapped={false} /></mesh>
+      <Callout at={[0.6, 0.9, 0.2]} id="relay" />
     </group>
   )
 }
@@ -197,14 +344,14 @@ function LevelSensor({ node }: { node: Node }) {
     <group position={[7, 0, 0.6]}>
       <mesh position={[0, 1.4, 0]}><cylinderGeometry args={[1.1, 1.1, 2.8, 32, 1, true]} /><meshStandardMaterial color="#dfe9f2" transparent opacity={0.3} side={THREE.DoubleSide} /></mesh>
       <mesh ref={water} position={[0, 1, 0]}><cylinderGeometry args={[1.02, 1.02, 2.6, 32]} /><meshStandardMaterial color={COLORS.water} transparent opacity={0.8} /></mesh>
-      <mesh position={[0, 3.55, 0]} castShadow><cylinderGeometry args={[0.28, 0.28, 0.5, 24]} /><meshStandardMaterial color="#1b1b1b" /></mesh>
+      <group position={[0, 3.3, 0]}><Fitted file="hcsr04" size={1.5} rot={[Math.PI, 0, 0]} fallback={<mesh position={[0, 0.25, 0]} castShadow><cylinderGeometry args={[0.28, 0.28, 0.5, 24]} /><meshStandardMaterial color="#1b1b1b" /></mesh>} /></group>
       <group ref={rings}>
         {[0, 1, 2].map((i) => (
           <mesh key={i} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.45, 0.025, 6, 32]} /><meshBasicMaterial color="#8E6CEF" transparent /></mesh>
         ))}
       </group>
       <mesh position={[-1.6, 0.1, 1.2]}><boxGeometry args={[1, 0.1, 0.8]} /><meshStandardMaterial color="#2e8b57" /></mesh>
-      <Callout at={[1.2, 3.9, 0]} color={COLORS.i2c} title="LEVEL SENSOR · JSN-SR04T" text="Times a sound echo off the water to measure how full the tank is." />
+      <Callout at={[1.2, 3.9, 0]} id="level" />
     </group>
   )
 }
@@ -226,9 +373,9 @@ function Oled({ node }: { node: Node }) {
   })
   return (
     <group position={[-4.6, 0.1, 1.9]}>
-      <mesh castShadow><boxGeometry args={[1.8, 0.1, 1.2]} /><meshStandardMaterial color="#0d2b52" /></mesh>
+      <Fitted file="oled" size={1.9} flat fallback={<mesh castShadow><boxGeometry args={[1.8, 0.1, 1.2]} /><meshStandardMaterial color="#0d2b52" roughness={0.5} /></mesh>} />
       <mesh position={[0, 0.07, -0.05]} rotation={[-Math.PI / 2, 0, 0]}><planeGeometry args={[1.5, 0.75]} /><meshBasicMaterial map={tex} toneMapped={false} /></mesh>
-      <Callout at={[-0.2, 0.9, 0.3]} color={COLORS.i2c} title="SCREEN" text="Shows the readings on site." />
+      <Callout at={[-0.2, 0.9, 0.3]} id="oled" />
     </group>
   )
 }
@@ -257,24 +404,41 @@ function Wire({ from, to, color, lift = 1.2 }: { from: V3; to: V3; color: string
   )
 }
 
+const HOME: [number, number, number, number, number, number] = [0, 9, 12, 0, 0.6, 0]
+
 export function Hardware({ node }: { node: Node }) {
   const pin = (x: number, z = 1.65): V3 => [x, 0.45, z]
+  const controls = useThree((st) => st.controls) as CameraControls | null
+  const s = useHw()
+  const prev = useRef<string | null>(null)
+  useEffect(() => {                              // fly to the selected part, or back home when deselected
+    if (!controls) return
+    if (s.sel) { const p = info(s.sel); controls.setLookAt(p.at[0] + 3, p.at[1] + 4.5, p.at[2] + 8.5, ...p.at, true) }
+    else if (prev.current) controls.setLookAt(...HOME, true)
+    prev.current = s.sel
+  }, [s.sel, s.home, controls])
+  useEffect(() => () => { setHw({ sel: null, hover: null, explode: false }); document.body.style.cursor = '' }, [])
   return (
     <group>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.02, 0]}>
-        <planeGeometry args={[60, 40]} /><meshStandardMaterial color="#e9dcc6" roughness={1} />
+      <hemisphereLight args={['#ffffff', '#d9cdb8', 0.7]} />
+      <spotLight position={[-6, 14, 8]} angle={0.7} penumbra={0.9} intensity={420} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} />
+      {/* studio floor: soft disc + contact shadows instead of a flat beige plane */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.3, 0]} onClick={() => setHw({ sel: null })}>
+        <circleGeometry args={[26, 64]} /><meshStandardMaterial color="#f3ece0" roughness={1} />
       </mesh>
+      <ContactShadows position={[0, -0.28, 0]} scale={34} blur={2.6} far={6} opacity={0.5} />
       {/* H7 IP65 enclosure: grey tray with the clear lid swung open */}
-      <RoundedBox args={[19, 0.2, 9.5]} radius={0.1} position={[0.5, -0.05, -0.2]} receiveShadow><meshStandardMaterial color="#b9c0c8" /></RoundedBox>
-      <mesh position={[0.5, 2.2, -5.3]} rotation={[-0.25, 0, 0]}><boxGeometry args={[19, 4.8, 0.08]} /><meshStandardMaterial color="#cfe0ee" transparent opacity={0.18} /></mesh>
+      <RoundedBox args={[19, 0.3, 9.5]} radius={0.15} position={[0.5, -0.15, -0.2]} receiveShadow castShadow><meshStandardMaterial color="#aeb6bf" roughness={0.55} metalness={0.15} /></RoundedBox>
+      <mesh position={[0.5, 2.2, -5.3]} rotation={[-0.25, 0, 0]}><boxGeometry args={[19, 4.8, 0.08]} /><meshPhysicalMaterial color="#cfe0ee" transparent opacity={0.16} roughness={0.05} /></mesh>
       <Html position={[-9, 0.4, 4.6]} distanceFactor={12} zIndexRange={[10, 0]}><div className="callout"><i style={{ background: '#8a939c' }} /><div><b>WEATHER-PROOF BOX</b><span>{node.label}: one per pipe joint.</span></div></div></Html>
-      <Esp32 />
+      <Part id="esp32" lift={[0, 2.6, 0]}><Esp32 /></Part>
       <MiniPipe node={node} />
-      <FlowSensor node={node} />
-      <PressureSensor node={node} />
-      <ValveAndRelay node={node} />
-      {node.level && <LevelSensor node={node} />}
-      <Oled node={node} />
+      <Part id="flow" lift={[0, 2.2, 0]}><FlowSensor node={node} /></Part>
+      <Part id="pressure" lift={[0, 1.6, 0]}><PressureSensor node={node} /></Part>
+      <Part id="valve" lift={[0, 2.2, 0]}><Valve node={node} /></Part>
+      <Part id="relay" lift={[0, 2.4, 0]}><Relay node={node} /></Part>
+      {node.level && <Part id="level" lift={[0, 1.8, 0]}><LevelSensor node={node} /></Part>}
+      <Part id="oled" lift={[0, 2.4, 0]}><Oled node={node} /></Part>
       <Wire from={pin(-1.5, 2.05)} to={[-5, PIPE_Y + 0.85, PIPE_Z]} color={COLORS.signal} lift={1.6} />
       <Wire from={pin(-0.5, 2.05)} to={[-1.8, PIPE_Y + 1.45, PIPE_Z]} color={COLORS.analog} lift={1.4} />
       <Wire from={pin(1.2, 2.05)} to={[3.8, 0.3, 1.9]} color={COLORS.i2c} lift={0.8} />
@@ -309,8 +473,29 @@ export function HardwareOverlay({ node }: { node: Node }) {
     pressure_bar: r[node.pressure], ...(node.level ? { tank_pct: r[node.level] } : {}),
     valve: node.valve ? m?.valves[node.valve] : m?.pump,
   }
+  const hs = useHw()
+  const parts = PARTS.filter((p) => !p.level || node.level)
+  const idx = parts.findIndex((p) => p.id === hs.sel)
+  const step = (d: number) => setHw({ sel: parts[(idx + d + parts.length) % parts.length].id })
+  const p = idx >= 0 ? parts[idx] : null
   return (
     <div className="hw">
+      <div className="card partcard">
+        <div className="tour">
+          <button onClick={() => (p ? step(-1) : setHw({ sel: parts[0].id }))}>{p ? '◀' : '▶ Start tour'}</button>
+          {p && <button onClick={() => step(1)}>▶</button>}
+          <button className={hs.explode ? 'on' : ''} onClick={() => setHw({ explode: !hs.explode })}>Exploded view</button>
+          {p && <button onClick={() => setHw({ sel: null, home: hs.home + 1 })}>✕</button>}
+        </div>
+        {p ? (
+          <>
+            <h4 style={{ cursor: 'default' }}><span className="dot" style={{ background: p.color }} />{p.title} <small>{idx + 1}/{parts.length}</small></h4>
+            <p>{p.text}</p>
+            <p className="how">{p.how}</p>
+            <div className="livebar"><span>{p.pin}</span><b>{String(p.live(node))}</b></div>
+          </>
+        ) : <p className="how">Hover a part to see what it is. Click it to zoom in, or start the tour.</p>}
+      </div>
       <Card title={<>📡 Packet sent every tick · <code>campus/water/{node.flow}</code></>}>
         <pre>{JSON.stringify(packet, null, 2)}</pre>
       </Card>
@@ -321,6 +506,7 @@ export function HardwareOverlay({ node }: { node: Node }) {
           ))}
         </tbody></table>
       </Card>
+      <div className="card" style={{ fontSize: 11, color: '#6a5f53' }}>3D models: ESP32 by davydtovstyj, HC-SR04 and relay by peddintiudaykiran176, OLED by jamie3d (CC BY 4.0, via Sketchfab).</div>
     </div>
   )
 }

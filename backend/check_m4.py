@@ -47,6 +47,16 @@ with TestClient(app) as c:
           and all(p["lo"] <= p["value"] <= p["hi"] for p in f["hourly"]))
     check("forecast accuracy: daily MAPE <= 15% for campus and every building", all(m <= 15 for m in mapes.values()), mapes)
 
+    # PS03 "analyse historical consumption patterns"
+    p = c.get("/api/patterns").json()
+    b = {r["name"]: r for r in p["buildings"]}
+    check("usage patterns: ~30 days, weekday/weekend, peaks, per-person vs norm, findings",
+          p["campus"]["days"] >= 28 and len(p["daily"]) == p["campus"]["days"] and len(p["findings"]) >= 4
+          and p["campus"]["weekend_litres"] < p["campus"]["weekday_litres"]
+          and b["Academic 1"]["weekend_litres"] < 0.5 * b["Academic 1"]["weekday_litres"]
+          and 6 <= b["Hostel A"]["peak_hour"] <= 9 and all(abs(r["vs_norm_pct"]) <= 10 for r in p["buildings"]),
+          p["findings"][:2])
+
     # A6 scores, clean
     sc = c.get("/api/scores").json()
     check("water saving score: clean campus >= 90", sc["campus"] >= 90, f"campus {sc['campus']}")

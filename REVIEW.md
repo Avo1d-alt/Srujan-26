@@ -315,3 +315,15 @@ The burst on Zone B was mitigated, and its alert, action and ~3,450 live reading
 - **The dashboard accuracy card now shows the fresh, never-tuned set** (seed 7000: precision 99.5%, simple detector 58%), which is the honest number we quote. `python benchmark.py` uses it by default.
 
 **Known, harmless:** React dev mode logs "synchronously unmount a root" warnings from drei's 3D labels (StrictMode double-mount). They're dev-only and don't appear in a production build (`npm run build`).
+
+## PS03 coverage check (after M6) + usage patterns
+
+Every PS03 requirement was mapped to what's built and checked. The only weak one was **"analyse historical consumption patterns"**: history was only shown as a chart. Now fixed:
+- `insights.patterns()` + `GET /api/patterns` analyse the last 30 days:
+  - campus average per day, weekday vs weekend, busiest day, week-on-week trend;
+  - per building: weekday/weekend use, peak hour, litres per person per day vs the norm (working-day use for non-residential buildings), share used 02:00–04:00, and trend;
+  - plain-English findings (e.g. "The campus uses 162 kL on a weekday and 106 kL on a weekend day (-34%)").
+- Dashboard **Usage patterns** panel: stacked daily-use chart (weekends visible as low bars), the per-building table, and the findings. Checked in the browser; the endpoint answers in ~25 ms.
+- Check added to `check_m4.py`; all M4 checks pass.
+- **DEMO.md reordered** around the problem statement: the burst now comes at 0:30, historical analysis gets its own step (2:40), hardware and the data journey are cut to 30 s at the end. It also has a PS03-to-timestamp coverage line for judges.
+- Framing for extras (hardware view, data journey, WhatsApp, benchmark): each tied back to a PS03 requirement in the script.

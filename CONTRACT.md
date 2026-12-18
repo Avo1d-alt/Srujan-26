@@ -93,6 +93,7 @@ After a `jump_to`, one message carries every alert and action raised during the 
 | GET | `/api/score` | Latest benchmark run (404 until `benchmark.py` has run) |
 | GET | `/api/forecast?building=campus\|1..6` | 7-day hourly forecast with band (`hourly[{ts,value,lo,hi}]` L/min), `daily[{date,litres}]`, `next_7d_litres`, `change_pct`, `trend_pct_per_week`, `mape_daily_pct` |
 | GET | `/api/recommendations` | `[{kind, priority, building, text, litres_per_day, rupees_per_month}]`, most urgent first. Kinds: burst, leak, overflow, night_flow, waste, tank_low, sensor, fair_supply, fixtures, tank_schedule, night_use |
+| GET | `/api/patterns?days=30` | Historical consumption analysis: `campus` (avg/day, weekday vs weekend, busiest day, week trend), `buildings[]` (per day, weekday/weekend, peak hour, litres per person vs norm, 02–04 h share, week trend, 24 h profile), `daily[]` (litres per building per day), `findings[]` (plain-English takeaways) |
 | GET | `/api/scores` | Water saving score: `{campus, buildings: {id: {name, score, lpcd, norm_lpcd, reasons}}}` |
 | GET/POST | `/api/supply` `{limit, fair}` | `limit` = share of campus average demand (0.2–1.5, `null` = no limit); `fair` = share the shortage by need. Returns `{limit, fair, index: {building: served ÷ normal over 24 h}}` |
 

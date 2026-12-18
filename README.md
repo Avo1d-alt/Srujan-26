@@ -119,4 +119,10 @@ Create a bot with @BotFather and send it one message. Put the token and your cha
 
 ## Credits
 
-Building models: **City Kit (Commercial) 2.1 by Kenney** (www.kenney.nl), CC0 public domain, from the OpenGameArt mirror. Licence in `frontend/public/models/kenney/License.txt`. All other 3D parts are drawn in code.
+Building models: **City Kit (Commercial) 2.1 by Kenney** (www.kenney.nl), CC0 public domain, from the OpenGameArt mirror. Licence in `frontend/public/models/kenney/License.txt`. Hardware view models, all licensed CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), from Sketchfab, unmodified apart from scaling:
+- "ESP32" by davydtovstyj: https://sketchfab.com/3d-models/esp32-78c2b5a932a1463bbc6e8ada630a0545
+- "HC-SR04" by peddintiudaykiran176: https://sketchfab.com/3d-models/hc-sr04-e8a6adcef8fd4f45bf27b8d7718ed489
+- "Single Channel Relay Module" by peddintiudaykiran176: https://sketchfab.com/3d-models/single-channel-relay-module-50e119a125544c7aa447ac254015594f
+- "SSD1306 OLED Screen 128x32 (i2c Version)" by Jamie Hamel-Smith (jamie3d): https://sketchfab.com/3d-models/ssd1306-oled-screen-128x32-i2c-version-7c6f63e7a62b4b2a895b52778426a7ed
+
+All other 3D parts are drawn in code.

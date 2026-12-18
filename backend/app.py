@@ -403,6 +403,14 @@ async def forecast(building: str = "campus"):
     return f
 
 
+@app.get("/api/patterns")
+async def patterns(days: int = 30):
+    p = twin.ins.patterns(max(7, min(days, 60)))
+    if p is None:
+        raise HTTPException(409, "not enough history yet")
+    return p
+
+
 @app.get("/api/recommendations")
 async def recommendations():
     return twin.ins.recommendations(twin.brain, twin.sim)

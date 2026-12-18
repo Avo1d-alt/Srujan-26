@@ -1,7 +1,7 @@
 // View 4: the 2D dashboard (PRD §8.8, UI1, UI4, UI6–UI8). Live values come from the WebSocket; slower
 // things (scores, forecast, recommendations, accuracy) are polled from the REST API.
 import { useState } from 'react'
-import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { COLORS } from './layout'
 import { post, useLive, usePoll, type Network } from './live'
 
@@ -12,6 +12,14 @@ type Rec = { kind: string; priority: number; building: string | null; text: stri
 type Score = { scenarios: number; clean_scenarios: number; precision: number; naive_precision: number; false_alarms_per_day: number
   naive_false_alarms_per_day: number; per_type: Record<string, { n: number; recall: number; mean_ttd_min: number | null; naive_recall: number; naive_mean_ttd_min: number | null }> }
 type Hist = Record<string, { ts: string; value: number }[]>
+type Patterns = {
+  campus: { days: number; avg_litres_day: number; weekday_litres: number; weekend_litres: number; trend_pct: number | null; max_day: string; max_litres: number }
+  buildings: { id: string; name: string; avg_litres_day: number; weekday_litres: number; weekend_litres: number; peak_hour: number
+    lpcd: number; norm_lpcd: number; vs_norm_pct: number; night_share_pct: number; trend_pct: number | null }[]
+  daily: ({ date: string; weekend: boolean } & Record<string, number | string | boolean>)[]
+  findings: string[]
+}
+const BCOL = ['#3D9BFF', '#7cc4ff', '#F0B53A', '#2BB3A3', '#8fd6cb', '#8E6CEF']
 
 const kl = (l: number) => `${(l / 1000).toLocaleString('en-IN', { maximumFractionDigits: 1 })} kL`
 const rs = (x: number) => `₹${Math.round(x).toLocaleString('en-IN')}`
@@ -32,6 +40,50 @@ function Kpis() {
     ['Detector precision', acc ? `${Math.round(acc.precision * 1000) / 10}%` : 'run benchmark', 'good'],
   ]
   return <div className="kpis">{items.map(([k, v, c]) => <div key={k} className={`kpi-card ${c ?? ''}`}><small>{k}</small><b>{v}</b></div>)}</div>
+}
+
+/** PS03: "analyse historical consumption patterns". Daily use for 30 days, the pattern per building,
+ *  and plain-English findings computed by the backend from the same data. */
+function UsagePatterns({ net }: { net: Network }) {
+  const p = usePoll<Patterns>('/api/patterns', 60000)
+  if (!p) return <div className="panel"><h3>Usage patterns</h3><p className="sub">Loading 30 days of history…</p></div>
+  const c = p.campus
+  return (
+    <div className="panel patterns">
+      <div className="phead"><h3>Usage patterns <small>last {c.days} days of history, {kl(c.avg_litres_day)} a day on average</small></h3></div>
+      <div className="pgrid">
+        <div>
+          <ResponsiveContainer width="100%" height={200}>
+            <BarChart data={p.daily} margin={{ left: -6, right: 0, top: 4 }}>
+              <CartesianGrid stroke="#eee3d3" vertical={false} />
+              <XAxis dataKey="date" tickFormatter={(d) => day(String(d))} minTickGap={24} fontSize={11} />
+              <YAxis fontSize={11} tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`} />
+              <Tooltip labelFormatter={(d) => `${day(String(d))}${new Date(String(d)).getDay() % 6 === 0 ? ' (weekend)' : ''}`}
+                formatter={(v, k) => [`${(Number(v) / 1000).toFixed(1)} kL`, net.buildings.find((b) => b.id === k)?.name ?? k]} />
+              <Legend formatter={(k) => net.buildings.find((b) => b.id === k)?.name ?? k} wrapperStyle={{ fontSize: 11 }} />
+              {net.buildings.map((b, i) => <Bar key={b.id} dataKey={b.id} stackId="d" fill={BCOL[i % BCOL.length]} isAnimationActive={false} />)}
+            </BarChart>
+          </ResponsiveContainer>
+          <p className="sub">Each bar is one day. The low bars are weekends ({kl(c.weekend_litres)} vs {kl(c.weekday_litres)} on weekdays).</p>
+        </div>
+        <div>
+          <table className="acc pat">
+            <thead><tr><th>Building</th><th>Per day</th><th>Weekday / weekend</th><th>Peak</th><th>L / person</th><th>02–04 h</th><th>Week trend</th></tr></thead>
+            <tbody>{p.buildings.map((r) => (
+              <tr key={r.id}>
+                <td>{r.name}</td><td>{kl(r.avg_litres_day)}</td>
+                <td>{(r.weekday_litres / 1000).toFixed(1)} / {(r.weekend_litres / 1000).toFixed(1)} kL</td>
+                <td>{String(r.peak_hour).padStart(2, '0')}:00</td>
+                <td className={r.vs_norm_pct > 5 ? 'bad' : ''}>{r.lpcd.toFixed(0)} <span className="naive">/ {r.norm_lpcd}</span></td>
+                <td className={r.night_share_pct > 2 ? 'bad' : ''}>{r.night_share_pct}%</td>
+                <td>{r.trend_pct == null ? '—' : `${r.trend_pct > 0 ? '+' : ''}${r.trend_pct}%`}</td>
+              </tr>))}</tbody>
+          </table>
+          <ul className="findings">{p.findings.map((f, i) => <li key={i}>{f}</li>)}</ul>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 function Cards({ net, sel, setSel }: { net: Network; sel: string; setSel: (b: string) => void }) {
@@ -176,6 +228,7 @@ export function Dashboard({ net }: { net: Network }) {
     <div className="dash">
       <Kpis />
       <Cards net={net} sel={sel} setSel={setSel} />
+      <UsagePatterns net={net} />
       <div className="row"><History b={sel} name={name} /><ForecastPanel b={sel} name={name} /></div>
       <div className="row three"><Recs /><Accuracy /><Supply net={net} /></div>
     </div>

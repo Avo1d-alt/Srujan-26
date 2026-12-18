@@ -20,16 +20,20 @@ Rehearse with a timer. Each step says **what to click** and **what to say**. The
 
 | Time | Click | Say |
 |---|---|---|
-| **0:00** | **1 · Campus** (slowly orbit) | "This is a digital twin of a campus water network: 6 buildings, a pump, 2 zones, 30 sensors, 30 days of history, running live. The blue dots are the water, and they speed up with the flow. The tanks on the roofs fill and drain as people use water." |
-| **0:40** | Click a **grey sensor box** on a pipe (e.g. at the Canteen) → camera flies in → **2 · Hardware** | "Each box is real, buildable hardware: an ESP32, a flow sensor whose turbine spins with the water, a pressure sensor, an ultrasonic level sensor, and a valve the system can close itself. Left: the exact JSON it sends, and which pin each wire goes to." |
-| **1:20** | **3 · Data journey** | "Every reading goes sensor → gateway → our brain with 7 detectors → NeonDB → dashboard and phone." |
-| **1:50** | **1 · Campus**, then chaos **💥 Burst Zone A** | "Let's break a pipe." *(Water sprays; the Zone A pipe turns red; valve V-A turns red and closes; alarm sounds; WhatsApp buzzes.)* "Detected in the same 5-minute reading. It found **which pipe**, not just which building, and closed valve V-A by itself. The ₹ counter stopped." |
-| **2:30** | Click the **Burst** alert (right) | "Every alert explains itself: the readings that triggered it, what it did, and what a person should do next." *Close.* |
-| **2:50** | **↺ Reset**, then **🚽 Toilet leak Hostel B** (jumps to 02:00; the sky goes dark) | "Small leaks hide in the daytime noise. At 2 a.m. nobody should be using water, so the night-flow check catches a running toilet." *(Night-flow alert on Hostel B, with litres and ₹ per day.)* |
-| **3:30** | **📟 Stuck meter Canteen** | "Sensors fail too. A stuck meter is reported as a **sensor fault**, not a fake leak, because the brain checks sensor health first." |
-| **3:50** | **4 · Dashboard** | "Measured, not claimed: 100 random faults the system had never seen, 99.5% of alerts real, bursts caught the same tick. A simple threshold detector: only 58% of its alerts were real." Point at **7-day forecast** ("4% error") and **What to do**. |
-| **4:20** | Dashboard → **Fair supply**: *Supply 60%*, then tick **Share fairly** | "When there isn't enough water, the tail-end buildings run dry first. Fair mode shares the shortage evenly." |
-| **4:40** | Hold up a phone with the WhatsApp alert | "And the facility manager gets this on WhatsApp: in English, Hindi or Marathi. The detectors use water balance and night flow, the methods real utilities use, so this works on real meters too." |
+| **0:00** | **1 · Campus** (slowly orbit) | "Water networks lose water through leaks and overflowing tanks that nobody notices for days, because no one watches the meters continuously. This is a digital twin of a campus network: 6 buildings, 2 zones, 30 virtual flow, level and consumption sensors, live. Blue dots are water; the tanks fill and drain as people use it." |
+| **0:30** | Chaos **💥 Burst Zone A** | "Let's break a pipe." *(Spray; the Zone A pipe turns red; V-A closes; alarm; WhatsApp buzzes.)* "Caught in the same 5-minute reading, located to **the exact pipe**, valve closed automatically, ₹ counter stopped. Manual inspection would take days." |
+| **1:10** | Click the **Burst** alert (right) | "Every alert explains itself: the readings that triggered it, what was done, what to do next." *Close.* |
+| **1:30** | **↺ Reset**, **🚽 Toilet leak Hostel B** (jumps to 02:00, sky goes dark) | "Small leaks hide in daytime use. At 2 a.m. use should be near zero, so a running toilet stands out: litres and ₹ per day." |
+| **2:00** | **🌊 Overflow Canteen tank** | "Tank level monitoring: the float valve is stuck, the tank overflows, the inlet closes by itself." |
+| **2:20** | **📟 Stuck meter Canteen** | "And a broken sensor is reported as a sensor fault, not a fake leak." |
+| **2:40** | **4 · Dashboard** → **Usage patterns** | "30 days of history, analysed: weekdays use 162 kL, weekends 106, so weekend pumping can drop a third. Hostel A is the biggest user. Every building against its litres-per-person norm, peak hours, night-time use." |
+| **3:10** | Dashboard → **7-day forecast**, **What to do** | "Future demand: next week's requirement per building, 3–4% error. And recommendations with ₹ per month." |
+| **3:35** | Dashboard → **Fair supply**: *Supply 60%*, then **Share fairly** | "When supply is short, the buildings at the end of the line run dry first. Fair mode shares the shortage evenly." |
+| **4:00** | Dashboard → **Detection accuracy** | "Measured, not claimed: 100 random faults it had never seen. 99.5% of alerts were real, versus 58% for a simple threshold." |
+| **4:20** | Click a sensor box → **2 · Hardware** (20 s), then **3 · Data journey** (10 s) | "No hardware needed, but each simulated device matches a cheap real part (an ESP32 and standard sensors), so this deploys as-is. Here's the reading travelling to the alert." |
+| **4:50** | Hold up the phone | "And the right person gets it on WhatsApp, in English, Hindi or Marathi." |
+
+**PS03 coverage, if a judge asks:** virtual flow / level / consumption sensors → 0:00 · central dashboard → 2:40 · unusual flow + leak detection → 0:30, 1:30 · tank levels → 2:00 · automatic alerts + wastage → every step · historical analysis → 2:40 · future requirements → 3:10 · recommendations → 3:10 · distribution efficiency → 3:35.
 
 ## If something goes wrong
 
