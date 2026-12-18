@@ -24,7 +24,7 @@ npm install
 npm run dev                             # http://localhost:5173  (add ?fps for a frame counter)
 ```
 
-The app opens on the operations overview. Views: **1 · Campus** (click a grey sensor box to fly into its hardware) · **2 · Hardware** · **3 · Data journey** · **4 · Dashboard**. The **chaos panel** (bottom-left) breaks things on purpose. Click any alert for its full story.
+The app opens on the dashboard. Views: **Dashboard** (tabs: Overview with a live 2D network map, Usage patterns, Forecast & actions, Fair supply, Detection accuracy; plus a printable report, a projector theme and English / हिंदी / मराठी labels) · **Campus** (click a grey sensor box to fly into its hardware) · **Hardware** · **Data journey** · **Water quality**. The **chaos panel** (bottom-left) breaks things on purpose. Click any alert for its full story.
 
 ## Checks
 

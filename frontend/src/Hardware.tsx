@@ -6,6 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import type { CameraControls } from '@react-three/drei'
 import { createContext, Suspense, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as THREE from 'three'
+import { Icon } from './Icon'
 import { SceneBoundary, lowGpu } from './SceneBoundary'
 import { COLORS, type Node, type V3 } from './layout'
 import { live, useLive } from './live'
@@ -160,7 +161,7 @@ function GlbBody({ url, size, rot, flat, anchor, onAnchor }: { url: string; size
 /** Draws /models/hw/<file>.glb scaled so its longest side is `size`, sitting on y=0; else `fallback`. */
 const FLIP: V3 = [Math.PI, 0, 0]
 const NO_ROT: V3 = [0, 0, 0]   // a stable default: a fresh [] each render would rebuild the model every frame
-function Fitted({ file, size, rot = NO_ROT, flat, anchor, onAnchor, fallback }: { file: string; size: number; rot?: V3; flat?: boolean; anchor?: string; onAnchor?: (a: Anchor) => void; fallback: React.ReactNode }) {
+export function Fitted({ file, size, rot = NO_ROT, flat, anchor, onAnchor, fallback }: { file: string; size: number; rot?: V3; flat?: boolean; anchor?: string; onAnchor?: (a: Anchor) => void; fallback: React.ReactNode }) {
   const url = `/models/hw/${file}.glb`
   const ok = useFileExists(url)
   return ok ? <SceneBoundary fallback={fallback}><Suspense fallback={fallback}><GlbBody url={url} size={size} rot={rot} flat={flat} anchor={anchor} onAnchor={onAnchor} /></Suspense></SceneBoundary> : <>{fallback}</>
@@ -548,7 +549,7 @@ const WIRING = [
 /** 2D panel next to View 2: the JSON the box sends (H11) and the wiring map (H12). */
 function Card({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   const [shut, setShut] = useState(false)
-  return <div className={`card ${shut ? 'shut' : ''}`}><h4 onClick={() => setShut(!shut)} title="click to show / hide">{title} {shut ? '▸' : '▾'}</h4>{children}</div>
+  return <div className={`card ${shut ? 'shut' : ''}`}><h4 onClick={() => setShut(!shut)} title="click to show / hide">{title}<Icon name={shut ? 'right' : 'down'} size={14} className="chev" /></h4>{children}</div>
 }
 
 export function HardwareOverlay({ node }: { node: Node }) {
@@ -568,10 +569,10 @@ export function HardwareOverlay({ node }: { node: Node }) {
     <div className="hw">
       <div className="card partcard">
         <div className="tour">
-          <button onClick={() => (p ? step(-1) : setHw({ sel: parts[0].id }))}>{p ? '◀' : '▶ Start tour'}</button>
-          {p && <button onClick={() => step(1)}>▶</button>}
+          <button onClick={() => (p ? step(-1) : setHw({ sel: parts[0].id }))}>{p ? <Icon name="left" size={14} /> : <><Icon name="play" size={13} />Start tour</>}</button>
+          {p && <button onClick={() => step(1)} aria-label="next part"><Icon name="right" size={14} /></button>}
           <button className={hs.explode ? 'on' : ''} onClick={() => setHw({ explode: !hs.explode })}>Exploded view</button>
-          {p && <button onClick={() => setHw({ sel: null, home: hs.home + 1 })}>✕</button>}
+          {p && <button onClick={() => setHw({ sel: null, home: hs.home + 1 })} aria-label="end tour"><Icon name="x" size={14} /></button>}
         </div>
         {p ? (
           <>
@@ -588,11 +589,11 @@ export function HardwareOverlay({ node }: { node: Node }) {
       <Card title="Wiring (ESP32 DevKit V1)">
         <table><tbody>
           {WIRING.map(([what, pin, color, note]) => (
-            <tr key={what}><td><span className="dot" style={{ background: color }} />{what}</td><td>{pin}</td><td style={{ color: '#7a6f63' }}>{note}</td></tr>
+            <tr key={what}><td><span className="dot" style={{ background: color }} />{what}</td><td>{pin}</td><td style={{ color: 'var(--muted)' }}>{note}</td></tr>
           ))}
         </tbody></table>
       </Card>
-      <div className="card" style={{ fontSize: 11, color: '#6a5f53' }}>3D models: ESP32 by davydtovstyj, relay by peddintiudaykiran176, OLED by jamie3d (CC BY 4.0, via Sketchfab).</div>
+      <div className="card" style={{ fontSize: 11, color: 'var(--muted)' }}>3D models: ESP32 by davydtovstyj, relay by peddintiudaykiran176, OLED by jamie3d (CC BY 4.0, via Sketchfab).</div>
     </div>
   )
 }
