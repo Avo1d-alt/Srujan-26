@@ -309,7 +309,7 @@ function Scenery() {
         <cylinderGeometry args={[0.25, 0.35, 2, 8]} /><meshStandardMaterial color="#7D8F9B" />
       </instancedMesh>
       <instancedMesh ref={crown} args={[undefined, undefined, trees.length]} castShadow>
-        <icosahedronGeometry args={[1.8, 0]} /><meshStandardMaterial color="#2E6B5A" flatShading />
+        <icosahedronGeometry args={[1.8, 1]} /><meshStandardMaterial color="#2E6B5A" roughness={0.95} />
       </instancedMesh>
       {/* main road through the middle, with dashed centre line */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[14, 0.02, 0]} receiveShadow><planeGeometry args={[80, 5]} /><meshStandardMaterial color="#B9C9D3" /></mesh>
@@ -321,68 +321,6 @@ function Scenery() {
         <mesh key={s} rotation={[-Math.PI / 2, 0, 0]} position={[20, 0.015, s * 33]} receiveShadow>
           <planeGeometry args={[70, 10]} /><meshStandardMaterial color="#6EA678" />
         </mesh>
-      ))}
-    </group>
-  )
-}
-
-/** Car body, centred on its own origin so it can be driven along a road. */
-function CarBody({ color = '#2E5A6E' }: { color?: string }) {
-  return (
-    <group>
-      <mesh position={[0, 0.55, 0]} castShadow><boxGeometry args={[3.4, 0.7, 1.7]} /><meshStandardMaterial color={color} metalness={0.35} roughness={0.45} /></mesh>
-      <mesh position={[-0.15, 1.05, 0]}><boxGeometry args={[1.8, 0.6, 1.5]} /><meshStandardMaterial color="#0E2735" metalness={0.2} roughness={0.3} /></mesh>
-      {[[-1.1, 0.75], [1.1, 0.75], [-1.1, -0.75], [1.1, -0.75]].map(([x, z], i) => (
-        <mesh key={i} position={[x, 0.32, z]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[0.32, 0.32, 0.24, 10]} /><meshStandardMaterial color="#3D5566" /></mesh>
-      ))}
-      <mesh position={[1.72, 0.6, 0.45]}><boxGeometry args={[0.08, 0.22, 0.4]} /><meshStandardMaterial color="#D6EFFA" emissive="#D6EFFA" emissiveIntensity={0.5} toneMapped={false} /></mesh>
-      <mesh position={[1.72, 0.6, -0.45]}><boxGeometry args={[0.08, 0.22, 0.4]} /><meshStandardMaterial color="#D6EFFA" emissive="#D6EFFA" emissiveIntensity={0.5} toneMapped={false} /></mesh>
-    </group>
-  )
-}
-
-/** A car parked at a fixed spot. */
-function Car({ at, rot = 0, color = '#2E5A6E' }: { at: V3; rot?: number; color?: string }) {
-  return (
-    <group position={[at[0], 0, at[2]]} rotation={[0, rot, 0]}>
-      <CarBody color={color} />
-    </group>
-  )
-}
-
-/** Traffic: cars driving along the street grid, wrapping at the edge. */
-function Traffic() {
-  const lanes = useMemo(() => {
-    let seed = 17
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-    const colours = ['#8FA9BC', '#3FD3BE', '#F0B53A', '#C58BE0', '#FF8A78', '#6E8593', '#E8759A']
-    const out: { axis: 'x' | 'z'; fixed: number; dir: 1 | -1; speed: number; colour: string; offset: number }[] = []
-    // one or two cars on each road line, in both directions
-    for (const z of ROAD_Z) for (const dir of [1, -1] as const) {
-      out.push({ axis: 'x', fixed: z + dir * 1.3, dir, speed: 5 + rnd() * 4, colour: colours[Math.floor(rnd() * colours.length)], offset: rnd() * SPAN })
-    }
-    for (const x of ROAD_X) for (const dir of [1, -1] as const) {
-      out.push({ axis: 'z', fixed: x - dir * 1.3, dir, speed: 5 + rnd() * 4, colour: colours[Math.floor(rnd() * colours.length)], offset: rnd() * SPAN })
-    }
-    return out
-  }, [])
-  const refs = useRef<(THREE.Group | null)[]>([])
-  useFrame(({ clock }) => {
-    const t = clock.elapsedTime
-    lanes.forEach((l, i) => {
-      const g = refs.current[i]
-      if (!g) return
-      const p = (((l.offset + t * l.speed) % SPAN) + SPAN) % SPAN - SPAN / 2
-      if (l.axis === 'x') { g.position.set(p, 0, l.fixed); g.rotation.y = l.dir > 0 ? 0 : Math.PI }
-      else { g.position.set(l.fixed, 0, p); g.rotation.y = l.dir > 0 ? Math.PI / 2 : -Math.PI / 2 }
-    })
-  })
-  return (
-    <group>
-      {lanes.map((l, i) => (
-        <group key={i} ref={(el) => { refs.current[i] = el }}>
-          <CarBody color={l.colour} />
-        </group>
       ))}
     </group>
   )
@@ -449,11 +387,6 @@ function CityLife() {
       {Array.from({ length: 5 }, (_, i) => (
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[37 + i * 3.4, 0.04, -14]}><planeGeometry args={[0.2, 8]} /><meshStandardMaterial color="#6E8593" /></mesh>
       ))}
-      <Car at={[38.5, 0, -16]} color="#6E8593" />
-      <Car at={[42, 0, -16]} color="#3FD3BE" />
-      <Car at={[45.5, 0, -16]} color="#8FA9BC" />
-      <Car at={[38.5, 0, -12]} color="#FF8A78" rot={Math.PI} />
-      <Car at={[45.5, 0, -12]} color="#6E8593" rot={Math.PI} />
       {/* water tower at the pump end */}
       <group position={[-42, 0, 10]}>
         {[[-1.6, -1.6], [1.6, -1.6], [-1.6, 1.6], [1.6, 1.6]].map(([x, z], i) => (
@@ -504,7 +437,7 @@ function Clouds() {
   return (
     <group ref={grp}>
       <instancedMesh ref={ref} args={[undefined, undefined, N * PUFF]}>
-        <icosahedronGeometry args={[1, 1]} />
+        <icosahedronGeometry args={[1, 2]} />
         <meshStandardMaterial color="#F4FAFD" emissive="#DCEBF3" emissiveIntensity={0.35} roughness={1} transparent opacity={0.75} flatShading />
       </instancedMesh>
     </group>
@@ -593,10 +526,6 @@ function UtilityYard() {
       {Array.from({ length: 6 }, (_, i) => (
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[cx - 12 + i * 5, 0.04, cz + 10]}><planeGeometry args={[0.18, 9]} /><meshStandardMaterial color="#DFE7EC" /></mesh>
       ))}
-      <Car at={[cx - 10, 0, cz + 7]} color="#3FD3BE" />
-      <Car at={[cx - 5, 0, cz + 7]} color="#8FA9BC" />
-      <Car at={[cx + 5, 0, cz + 13]} color="#FF8A78" rot={Math.PI} />
-      <Car at={[cx + 10, 0, cz + 13]} color="#2E5A6E" rot={Math.PI} />
       {/* two bulk storage tanks behind a low wall */}
       {[-6, 4].map((dx, i) => (
         <group key={i} position={[cx + dx, 0, cz - 8]}>
@@ -678,7 +607,7 @@ function Garden() {
         <mesh key={i} position={[x, 0.5, z]} castShadow><boxGeometry args={[w, 1, d]} /><meshStandardMaterial color="#2F6B52" /></mesh>
       ))}
       <instancedMesh ref={ref} args={[undefined, undefined, trees.length]} castShadow>
-        <icosahedronGeometry args={[1.8, 0]} /><meshStandardMaterial color="#2E6B5A" flatShading />
+        <icosahedronGeometry args={[1.8, 1]} /><meshStandardMaterial color="#2E6B5A" roughness={0.95} />
       </instancedMesh>
     </group>
   )
@@ -775,7 +704,6 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
       <Pump at={lay.pump} />
       <Scenery />
       <CityLife />
-      <Traffic />
       <OuterCity />
       <Garden />
       <UtilityYard />
