@@ -464,84 +464,76 @@ function Clouds() {
   )
 }
 
-/** The city around the campus: ring road, blocks and unlabelled buildings.
- *  None of this carries data. It exists so the campus sits inside a place
- *  instead of floating on an empty plane. Instanced, no shadows. */
+/** One of the real campus building models, reused as a city block, so the
+ *  surroundings look like the same world rather than grey filler. */
+function DummyModel({ url, spots }: { url: string; spots: { p: V3; rot: number; k: number }[] }) {
+  const { scene } = useGLTF(`/models/kenney/${url}.glb`)
+  const objs = useMemo(() => spots.map((sp) => {
+    const o = scene.clone(true)
+    o.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) { m.castShadow = false; m.receiveShadow = true } })
+    const box = new THREE.Box3().setFromObject(o)
+    const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3())
+    const k = sp.k / Math.max(size.x, size.z)
+    o.scale.setScalar(k)
+    o.position.set(-c.x * k, -box.min.y * k, -c.z * k)
+    const g = new THREE.Group()
+    g.add(o)
+    g.position.set(sp.p[0], 0, sp.p[2])
+    g.rotation.y = sp.rot
+    return g
+  }), [scene, spots])
+  return <>{objs.map((g, i) => <primitive key={i} object={g} />)}</>
+}
+
+/** The city around the campus: street grid, ring road and blocks built from the
+ *  same six models as the campus itself. None of it carries data. */
 function OuterCity() {
-  const blocks = useMemo(() => {
+  const groups = useMemo(() => {
     let seed = 31
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-    const out: { p: V3; w: number; d: number; h: number; c: string }[] = []
-    const palette = ['#9FB3C0', '#B4C4CF', '#8FA5B3', '#A8BAC6', '#97ACBA']
-    // a planned city: every block sits on the grid, aligned to its street, with a
-    // consistent setback. Only height and footprint vary, never the alignment.
-    const push = (x: number, z: number) => out.push({
+    const spots: { p: V3; rot: number; k: number }[] = []
+    // planned grid: blocks sit on the street grid with a fixed setback, and every
+    // one is turned to face its street, so the city reads as laid out, not scattered
+    const add = (x: number, z: number) => spots.push({
       p: [Math.round(x / 15) * 15, 0, Math.round(z / 15) * 15],
-      w: 7 + Math.round(rnd() * 3), d: 7 + Math.round(rnd() * 3), h: 5 + Math.round(rnd() * 13),
-      c: palette[Math.floor(rnd() * palette.length)],
+      rot: (Math.floor(rnd() * 4) * Math.PI) / 2,
+      k: 9 + rnd() * 4,
     })
-    for (let x = -74; x <= 86; x += 15) { push(x, -54); push(x, 58) }
-    for (let z = -38; z <= 44; z += 15) { push(-78, z); push(92, z) }
-    // a few inner gaps so the ring does not read as a fence
-    push(-52, 34); push(-34, 40); push(64, -34); push(78, 26); push(-60, -18); push(30, 44)
-    return out
+    for (let x = -74; x <= 86; x += 15) { add(x, -60); add(x, 64) }
+    for (let z = -44; z <= 50; z += 15) { add(-84, z); add(98, z) }
+    add(-58, 38); add(-40, 44); add(70, -40); add(84, 30); add(-66, -20); add(36, 50); add(-46, -46); add(60, 56)
+    const names = ['building-j', 'building-l', 'building-e', 'building-k', 'building-i', 'building-h']
+    return names.map((n, i) => ({ url: n, spots: spots.filter((_, j) => j % names.length === i) }))
   }, [])
-  const bld = useRef<THREE.InstancedMesh>(null!)
-  const roof = useRef<THREE.InstancedMesh>(null!)
-  const win = useRef<THREE.InstancedMesh>(null!)
-  const pad = useRef<THREE.InstancedMesh>(null!)
-  const street = useRef<THREE.InstancedMesh>(null!)
-  useEffect(() => {
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), col = new THREE.Color()
-    const wins: { p: V3 }[] = []
-    blocks.forEach((b, i) => {
-      bld.current.setMatrixAt(i, m.compose(new THREE.Vector3(b.p[0], b.h / 2, b.p[2]), q, new THREE.Vector3(b.w, b.h, b.d)))
-      bld.current.setColorAt(i, col.set(b.c))
-      roof.current.setMatrixAt(i, m.compose(new THREE.Vector3(b.p[0], b.h + 0.35, b.p[2]), q, new THREE.Vector3(b.w + 0.6, 0.7, b.d + 0.6)))
-      pad.current.setMatrixAt(i, m.compose(new THREE.Vector3(b.p[0], 0.06, b.p[2]), q, new THREE.Vector3(b.w + 5, 0.12, b.d + 5)))
-      street.current.setMatrixAt(i * 2, m.compose(new THREE.Vector3(b.p[0] - b.w / 2 - 1.6, 2.4, b.p[2] + b.d / 2 + 1.6), q, new THREE.Vector3(1, 1, 1)))
-      street.current.setMatrixAt(i * 2 + 1, m.compose(new THREE.Vector3(b.p[0] + b.w / 2 + 1.6, 2.4, b.p[2] - b.d / 2 - 1.6), q, new THREE.Vector3(1, 1, 1)))
-      // a handful of lit windows per block, so the city reads as inhabited
-      const rows = Math.max(1, Math.floor(b.h / 3.4))
-      for (let r = 0; r < rows; r++) {
-        for (const sx of [-1, 1]) {
-          wins.push({ p: [b.p[0] + sx * (b.w / 2 + 0.06), 2 + r * 3.2, b.p[2] + (r % 2 ? 1 : -1) * b.d * 0.18] })
-        }
-      }
-    })
-    bld.current.instanceMatrix.needsUpdate = true
-    if (bld.current.instanceColor) bld.current.instanceColor.needsUpdate = true
-    roof.current.instanceMatrix.needsUpdate = true
-    pad.current.instanceMatrix.needsUpdate = true
-    street.current.instanceMatrix.needsUpdate = true
-    wins.forEach((w, i) => win.current.setMatrixAt(i, m.makeTranslation(w.p[0], w.p[1], w.p[2])))
-    win.current.count = wins.length
-    win.current.instanceMatrix.needsUpdate = true
-  }, [blocks])
   return (
     <group>
-      {/* ring road with centre markings */}
-      {[[0, -48, 176, 5], [0, 52, 176, 5], [-70, 2, 5, 105], [86, 2, 5, 105]].map(([x, z, w, d], i) => (
+      {/* ring road */}
+      {[[0, -54, 190, 5], [0, 58, 190, 5], [-78, 2, 5, 117], [94, 2, 5, 117]].map(([x, z, w, d], i) => (
         <mesh key={i} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.018, z]}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#8299A6" /></mesh>
       ))}
-      <instancedMesh ref={bld} args={[undefined, undefined, blocks.length]}>
-        <boxGeometry args={[1, 1, 1]} /><meshStandardMaterial roughness={0.9} metalness={0.05} />
-      </instancedMesh>
-      <instancedMesh ref={roof} args={[undefined, undefined, blocks.length]}>
-        <boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#8CA0AE" roughness={1} />
-      </instancedMesh>
-      {/* pavement plates, so each block sits on a proper plot */}
-      <instancedMesh ref={pad} args={[undefined, undefined, blocks.length]}>
-        <boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#C6D3DB" roughness={1} />
-      </instancedMesh>
-      {/* street trees lining every plot */}
-      <instancedMesh ref={street} args={[undefined, undefined, blocks.length * 2]}>
-        <icosahedronGeometry args={[1.5, 0]} /><meshStandardMaterial color="#2E6B5A" flatShading />
-      </instancedMesh>
-      <instancedMesh ref={win} args={[undefined, undefined, blocks.length * 12]}>
-        <planeGeometry args={[0.7, 1.1]} />
-        <meshStandardMaterial color="#9FE0F5" emissive="#9FE0F5" emissiveIntensity={0.35} toneMapped={false} side={THREE.DoubleSide} />
-      </instancedMesh>
+      {/* streets cutting the blocks into a grid */}
+      {[[0, -36, 190, 4], [0, 40, 190, 4]].map(([x, z, w, d], i) => (
+        <mesh key={`h${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.019, z]}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#8299A6" /></mesh>
+      ))}
+      {[[-60, 2, 4, 117], [76, 2, 4, 117]].map(([x, z, w, d], i) => (
+        <mesh key={`v${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, 0.019, z]}><planeGeometry args={[w, d]} /><meshStandardMaterial color="#8299A6" /></mesh>
+      ))}
+      {/* lane markings on the new streets */}
+      {Array.from({ length: 12 }, (_, i) => (
+        <mesh key={`mh${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[-70 + i * 16, 0.032, -36]}><planeGeometry args={[6, 0.22]} /><meshStandardMaterial color="#6E8593" /></mesh>
+      ))}
+      {Array.from({ length: 12 }, (_, i) => (
+        <mesh key={`mh2${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[-70 + i * 16, 0.032, 40]}><planeGeometry args={[6, 0.22]} /><meshStandardMaterial color="#6E8593" /></mesh>
+      ))}
+      {Array.from({ length: 7 }, (_, i) => (
+        <mesh key={`mv${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[-60, 0.032, -48 + i * 16]}><planeGeometry args={[0.22, 6]} /><meshStandardMaterial color="#6E8593" /></mesh>
+      ))}
+      {Array.from({ length: 7 }, (_, i) => (
+        <mesh key={`mv2${i}`} rotation={[-Math.PI / 2, 0, 0]} position={[76, 0.032, -48 + i * 16]}><planeGeometry args={[0.22, 6]} /><meshStandardMaterial color="#6E8593" /></mesh>
+      ))}
+      <Suspense fallback={null}>
+        {groups.map((g) => <DummyModel key={g.url} url={g.url} spots={g.spots} />)}
+      </Suspense>
     </group>
   )
 }
