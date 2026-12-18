@@ -29,7 +29,14 @@
   color-scheme: light;
 }
 * { box-sizing: border-box; }
-html, body, #root { margin: 0; height: 100%; overflow: hidden; }
+html, body, #root { margin: 0; height: 100%; }
+body { overflow: hidden; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid #d9dfdb; background: #fff; border-radius: 5px; padding: 7px 10px; }
+button:hover { background: #f0f4f1; border-color: #b6c6bc; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #24765a; outline-offset: 3px; }
+input, select { background: white; border: 1px solid #d9dfdb; padding: 6px; border-radius: 4px; max-width: 100%; }
+button.on { background: #e6f0e9; color: #205f46; border-color: #b4cdbd; }
 .app { position: fixed; inset: 0; }
 button { color: inherit; font: inherit; }
 b, strong { font-weight: 600; }
