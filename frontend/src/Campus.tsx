@@ -112,8 +112,6 @@ function Faults({ pipes, buildings }: { pipes: Pipe[]; buildings: Building[] }) 
 
 // Kenney City Kit Commercial (CC0, www.kenney.nl): one model per building, picked to suit what it is.
 const MODEL: Record<string, string> = { '1': 'building-j', '2': 'building-l', '3': 'building-e', '4': 'building-k', '5': 'building-i', '6': 'building-h' }
-const MAIN_TINT = '#A98CD9'                        // the six campus buildings
-const CITY_TINT = '#FBF6EC'                        // every other building
 const FOOT = 9                                   // building footprint on the campus, metres
 const HEIGHT: Record<string, number> = { residential: 11, academic: 8, canteen: 5, workshop: 6.5 }
 const roofH: Record<string, number> = {}         // measured from each model once loaded
@@ -124,20 +122,11 @@ function useBuildingModel(id: string) {
   const { scene } = useGLTF(`/models/kenney/${MODEL[id]}.glb`)
   return useMemo(() => {
     const obj = scene.clone(true)
-    // Tint only the six campus buildings. clone(true) shares materials with the
-    // cached glTF scene, so each mesh gets its own material copy first, otherwise
-    // the city blocks made from the same models would turn purple too.
-    const tint = new THREE.Color(MAIN_TINT)
     obj.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
       m.castShadow = true
       m.receiveShadow = true
-      const src = m.material as THREE.MeshStandardMaterial
-      if (!src) return
-      const mat = src.clone()
-      mat.color = tint.clone()
-      m.material = mat
     })
     const box = new THREE.Box3().setFromObject(obj)
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3())
@@ -602,21 +591,11 @@ function DummyModel({ url, spots }: { url: string; spots: { p: V3; rot: number; 
   const { scene } = useGLTF(`/models/kenney/${url}.glb`)
   const objs = useMemo(() => spots.map((sp) => {
     const o = scene.clone(true)
-    // City blocks are off-white so they read as the backdrop and the six purple
-    // campus buildings are the only thing that carries colour. Materials are
-    // cloned per mesh because clone(true) shares them with the cached glTF scene.
     o.traverse((n) => {
       const m = n as THREE.Mesh
       if (!m.isMesh) return
       m.castShadow = false
       m.receiveShadow = true
-      const src = m.material as THREE.MeshStandardMaterial
-      if (!src) return
-      const mat = src.clone()
-      mat.color = new THREE.Color(CITY_TINT)
-      mat.emissive = new THREE.Color(CITY_TINT)
-      mat.emissiveIntensity = 0.28
-      m.material = mat
     })
     const box = new THREE.Box3().setFromObject(o)
     const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3())
