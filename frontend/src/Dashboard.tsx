@@ -234,9 +234,11 @@ function WaterBalance({ net }: { net: Network }) {
   const { t } = useT()
   const n = usePoll<Nrw>('/api/nrw', 5000)
   const r = m?.readings ?? {}
-  const gap = Math.max(0, (r['M0'] ?? 0) - net.buildings.reduce((s, b) => s + (r['B' + b.id] ?? 0), 0))   // trunk vs inlets, right now
+  const inflow = r['M0'] ?? 0
+  const valid = r['M0'] != null && net.buildings.every((b) => r['B' + b.id] != null)       // a missing meter is not a leak
+  const gap = valid ? Math.max(0, inflow - net.buildings.reduce((s, b) => s + (r['B' + b.id] ?? 0), 0)) : 0   // trunk vs inlets, right now
   const lost = n?.nrw_l ?? 0
-  const hot = (n?.nrw_pct ?? 0) >= 1 || gap > 2
+  const hot = (n?.nrw_pct ?? 0) >= 1 || gap > Math.max(5, inflow * 0.03)
   const total = Math.max(1, n?.input_l ?? 1)
   const seg = [
     { k: t('bal.used'), v: n?.used_l ?? 0, c: 'used' },

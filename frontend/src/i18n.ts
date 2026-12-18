@@ -5,7 +5,7 @@ import { useLangState, type Lang } from './prefs'
 
 const EN = {
   'hud.tag': 'smart water digital twin', 'hud.alerts': 'Open alerts', 'hud.calm': 'All normal', 'hud.lost': 'lost', 'hud.saved': 'saved by auto-response',
-  'nav.campus': '1 · Campus', 'nav.hardware': '2 · Hardware', 'nav.journey': '3 · Data journey', 'nav.dashboard': '4 · Dashboard',
+  'nav.dashboard': 'Dashboard', 'nav.campus': 'Campus', 'nav.hardware': 'Hardware', 'nav.journey': 'Data journey', 'nav.quality': 'Water quality',
   'tab.overview': 'Overview', 'tab.patterns': 'Usage patterns', 'tab.forecast': 'Forecast & actions', 'tab.supply': 'Fair supply', 'tab.accuracy': 'Detection accuracy',
   'tool.report': 'Report', 'tool.projector': 'Projector mode', 'tool.lang': 'Language',
   'kpi.score': 'Water saving score', 'kpi.nrw': 'Water lost (NRW)', 'kpi.nrw_sub': '{l} L in 24 h · {now} L/min last hour', 'kpi.nrw_ex': 'meter {s} faulty: left out',
@@ -27,7 +27,7 @@ const EN = {
   'f.title': '7-day demand forecast', 'f.campus': 'Campus', 'f.next': 'Next 7 days', 'f.vs': 'vs last week', 'f.err': 'tested error', 'f.perday': 'per day',
   'f.actual': 'Actual', 'f.pred': 'Forecast (made a week earlier)', 'f.future': 'Forecast', 'f.now': 'now', 'f.req': 'Water needed per day',
   'f.chart': 'Last week (forecast vs actual) and next week',
-  'r.title': 'What to do', 'r.save': 'save {rs}/month',
+  'r.title': 'Recommended actions', 'r.save': 'save {rs}/month',
   'a.title': 'Detection accuracy', 'a.sub': '{n} random faults + {c} clean runs', 'a.fault': 'Fault', 'a.caught': 'Caught', 'a.time': 'Time to detect',
   'a.simple': 'Simple detector', 'a.same': 'same tick', 'a.real': 'Real alerts', 'a.false': 'False alarms / day', 'a.ours': 'AquaTwin', 'a.run': 'Run python benchmark.py in backend/ to measure it.',
   's.title': 'Fair supply', 's.sub': "when there isn't enough water", 's.supply': 'Supply', 's.normal': 'normal (no limit)', 's.pct': '{p}% of demand', 's.fair': 'Share fairly',
@@ -44,7 +44,7 @@ type Key = keyof typeof EN
 
 const HI: Partial<Record<Key, string>> = {
   'hud.tag': 'स्मार्ट जल डिजिटल ट्विन', 'hud.alerts': 'खुली चेतावनियाँ', 'hud.calm': 'सब सामान्य', 'hud.lost': 'नुकसान', 'hud.saved': 'स्वचालित कार्रवाई से बचा',
-  'nav.campus': '1 · परिसर', 'nav.hardware': '2 · हार्डवेयर', 'nav.journey': '3 · डेटा का सफ़र', 'nav.dashboard': '4 · डैशबोर्ड',
+  'nav.dashboard': 'डैशबोर्ड', 'nav.campus': 'परिसर', 'nav.hardware': 'हार्डवेयर', 'nav.journey': 'डेटा का सफ़र', 'nav.quality': 'जल गुणवत्ता',
   'tab.overview': 'सारांश', 'tab.patterns': 'उपयोग के पैटर्न', 'tab.forecast': 'पूर्वानुमान और सुझाव', 'tab.supply': 'न्यायपूर्ण आपूर्ति', 'tab.accuracy': 'पहचान की सटीकता',
   'tool.report': 'रिपोर्ट', 'tool.projector': 'प्रोजेक्टर मोड', 'tool.lang': 'भाषा',
   'kpi.score': 'जल बचत स्कोर', 'kpi.nrw': 'व्यर्थ पानी (NRW)', 'kpi.nrw_sub': '24 घंटे में {l} L · पिछले घंटे {now} L/min', 'kpi.nrw_ex': 'मीटर {s} खराब: गिना नहीं',
@@ -82,7 +82,7 @@ const HI: Partial<Record<Key, string>> = {
 
 const MR: Partial<Record<Key, string>> = {
   'hud.tag': 'स्मार्ट पाणी डिजिटल ट्विन', 'hud.alerts': 'उघडे इशारे', 'hud.calm': 'सर्व सामान्य', 'hud.lost': 'नुकसान', 'hud.saved': 'स्वयंचलित कृतीने वाचले',
-  'nav.campus': '1 · परिसर', 'nav.hardware': '2 · हार्डवेअर', 'nav.journey': '3 · डेटाचा प्रवास', 'nav.dashboard': '4 · डॅशबोर्ड',
+  'nav.dashboard': 'डॅशबोर्ड', 'nav.campus': 'परिसर', 'nav.hardware': 'हार्डवेअर', 'nav.journey': 'डेटाचा प्रवास', 'nav.quality': 'पाणी गुणवत्ता',
   'tab.overview': 'आढावा', 'tab.patterns': 'वापराचे नमुने', 'tab.forecast': 'अंदाज आणि उपाय', 'tab.supply': 'न्याय्य पुरवठा', 'tab.accuracy': 'ओळखीची अचूकता',
   'tool.report': 'अहवाल', 'tool.projector': 'प्रोजेक्टर मोड', 'tool.lang': 'भाषा',
   'kpi.score': 'पाणी बचत गुण', 'kpi.nrw': 'वाया गेलेले पाणी (NRW)', 'kpi.nrw_sub': '24 तासांत {l} L · मागील तासात {now} L/min', 'kpi.nrw_ex': 'मीटर {s} बिघडला: वगळला',

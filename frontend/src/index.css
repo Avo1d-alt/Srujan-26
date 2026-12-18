@@ -357,3 +357,120 @@ button:focus-visible, select:focus-visible, input:focus-visible, [role='button']
   .pipe-flow { animation: none !important; }
   .rtank i, .bal-split i, .bar > i { transition: none; }
 }
+
+/* ---- from main: connection state, 3D fallback, mobile incidents ---------------------------------- */
+.clock small.offline { color: var(--bad); }
+.incidents-toggle { display: none; }
+.scene-error { z-index: 25; position: absolute; top: 34%; left: 50%; transform: translateX(-50%); width: min(420px, calc(100% - 48px)); padding: 24px;
+  text-align: center; background: var(--hud); backdrop-filter: blur(14px) saturate(1.2); border: 1px solid var(--border); border-radius: 14px; color: var(--text-2); font-size: 13px; }
+.scene-error h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; color: var(--text); } .scene-error p { margin: 0; }
+.scene-error button { margin-top: 14px; border: 1px solid var(--border-2); border-radius: 8px; padding: 7px 12px; background: var(--surface-2); cursor: pointer; }
+.scene-error button:hover { background: var(--surface-3); }
+/* the water-quality station closed the source valve: shown with the alerts, opens the lab */
+.quality-side-incident { display: block; width: 100%; text-align: left; cursor: pointer; border: 0; border-top: 1px solid var(--border); border-radius: 8px; padding: 9px 8px; background: none; font-size: 12px; }
+.quality-side-incident:hover { background: var(--surface-2); }
+.quality-side-incident b { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 12.5px; } .quality-side-incident .sev { background: var(--bad); }
+.quality-side-incident p { margin: 3px 0 3px 14px; color: var(--text-2); line-height: 1.4; } .quality-side-incident small { margin-left: 14px; color: var(--muted); }
+@media (max-width: 760px) {
+  .incidents-toggle { display: block; border: 1px solid var(--border-2); border-radius: 8px; background: none; font-size: 11px; padding: 6px 8px; cursor: pointer; }
+  .alerts { display: none; } .alerts.mobile-open { display: block; width: min(340px, calc(100vw - 24px)); z-index: 46; }
+}
+
+/* ---- from main: Q-01 water-quality lab. An instrument panel with its own palette, as its authors designed it.
+   The first rules are the element defaults their sheet had; :where() keeps them as weak as they were there. */
+.view-quality .alerts, .view-quality .chaos-panel { display: none; }
+.quality-lab { position: absolute; inset: 76px 12px 12px; display: flex; flex-direction: column; background: #e7e9d9; z-index: 25; overflow: hidden;
+  border: 1px solid var(--border); border-radius: 14px; color: #23332e; font-size: 13px; }
+:where(.quality-lab) button { cursor: pointer; border: 1px solid #d9dfdb; background: #fff; border-radius: 5px; padding: 7px 10px; }
+:where(.quality-lab) button:hover { background: #f0f4f1; border-color: #b6c6bc; }
+:where(.quality-lab) button.on { background: #e6f0e9; color: #205f46; border-color: #b4cdbd; }
+:where(.quality-lab) select { font-size: inherit; color: inherit; background: #fff; border: 1px solid #d9dfdb; padding: 6px; border-radius: 4px; max-width: 100%; }
+:where(.quality-lab) :is(button, select):focus-visible { outline: 2px solid #24765a; outline-offset: 3px; }
+.lab-heading { height: 58px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; background: #273730; color: #ecf0e9; padding: 0 24px; border-bottom: 1px solid #415044; }
+.lab-heading > div { display: flex; align-items: center; gap: 16px; }
+.lab-station-id { font: 10px monospace; border: 1px solid #657b67; padding: 7px; color: #b1c6ad; }
+.lab-heading h1 { font-size: 18px; font-weight: 500; letter-spacing: -.3px; }
+.lab-status { background: #354b3b; border: 1px solid #59745c; border-radius: 3px; color: #c0d7b7; padding: 4px 8px; font: 9px monospace; letter-spacing: .8px; }
+.lab-status::before { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: #9abc85; margin-right: 6px; }
+.lab-status.trip { background: #5d4032; border-color: #976950; color: #efc6a9; }
+.lab-status.trip::before { background: #dda379; }
+.lab-view-switch { border: 1px solid #516251; border-radius: 4px; padding: 3px; gap: 3px !important; }
+.lab-view-switch button { background: transparent; color: #aabbab; border: 0; font-size: 11px; padding: 6px 14px; }
+.lab-view-switch button.on { background: #e6ebdf; color: #354a37; }
+.lab-toolbar { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; background: #f5f6ee; padding: 10px 24px; border-bottom: 1px solid #ced5c3; }
+.lab-tools { display: flex; gap: 7px; align-items: center; }
+.lab-tools button { font-size: 11px; border-color: #c7d0bc; background: #fafbf5; padding: 7px 10px; white-space: nowrap; }
+.lab-tools button:hover { background: #e7ecdf; }
+.lab-tools button.lab-run { background: #477051; color: #f4f6ed; border-color: #477051; min-width: 76px; }
+.lab-tools button.paused { background: #86734b; border-color: #86734b; }
+.lab-tools label { display: flex; align-items: center; gap: 10px; color: #7c8872; font-size: 10px; }
+.lab-tools select { min-width: 150px; background: #fff; border-color: #c7d0bc; font-size: 11px; }
+.lab-separator { height: 20px; width: 1px; background: #d0d7c5; margin: 0 7px; }
+.lab-instruments { display: grid; grid-template-columns: repeat(4,1fr); background: #f9faf4; flex-shrink: 0; border-bottom: 1px solid #c5cfb9; }
+.lab-instruments > button { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 20px 34px; position: relative; text-align: left; border: 0; border-right: 1px solid #d9dfce; border-radius: 0; background: none; padding: 12px 24px; }
+.lab-instruments > button:hover { background: #edf2e5; }
+.lab-instruments > button > span { grid-column: 1/-1; font: 9px monospace; color: #6a7c60; letter-spacing: 1px; }
+.lab-instruments > button span small { font: 9px sans-serif; color: #8d9882; letter-spacing: 0; margin-left: 8px; }
+.lab-instruments > button b { font: 28px/1.2 'SFMono-Regular', Consolas, monospace; letter-spacing: -1px; color: #3c6145; }
+.lab-instruments > button.alarm b { color: #ac6242; }
+.lab-sparkline { height: 26px; width: 100px; align-self: center; justify-self: end; color: #76925f; opacity: .7; }
+.lab-instruments > button.alarm .lab-sparkline { color: #b07749; }
+.lab-instruments > button .lab-valve-value { font-size: 20px; letter-spacing: -.5px; align-self: center; }
+.lab-valve-value em { display: inline-block; height: 7px; width: 7px; background: #77a06b; border-radius: 50%; margin-right: 9px; vertical-align: middle; }
+.alarm .lab-valve-value em { background: #c28b5e; }
+.lab-instruments > button > small { font-size: 10px; color: #88967a; align-self: center; justify-self: end; }
+.lab-workspace { position: relative; flex: 1; min-height: 0; overflow: hidden; background-color: #e7e9d9; background-image: linear-gradient(#8d9d7e18 1px,transparent 1px),linear-gradient(90deg,#8d9d7e18 1px,transparent 1px); background-size: 10px 10px; }
+.lab-canvas-caption { position: absolute; top: 14px; left: 22px; right: 22px; display: flex; justify-content: space-between; font: 9px monospace; color: #7c8b6e; letter-spacing: .6px; pointer-events: none; z-index: 2; }
+.simulation-schematic, .schematic-svg { width: 100%; height: 100%; display: block; }
+.schematic-svg { padding: 20px 30px; }
+.circuit-ref { font: 9px monospace; fill: #53634a; letter-spacing: .4px; }
+.circuit-micro { font: 7px monospace; fill: #718267; }
+.schematic-part { cursor: pointer; outline: none; transition: filter .15s; }
+.schematic-part:hover, .schematic-part:focus-visible, .schematic-part.selected { filter: drop-shadow(0 0 4px #51815599); }
+.schematic-net { cursor: pointer; }
+.signal-travel { animation: signalTravel 2s linear infinite; }
+.power-net { animation-duration: 3s; }
+.water-net { animation-duration: 1.5s; }
+.circuit-led { animation: circuitBlink 2s steps(2,end) infinite; }
+.circuit-water-surface { animation: surfacePulse 3s ease-in-out infinite; }
+@keyframes signalTravel { to { stroke-dashoffset: -108; } }
+@keyframes circuitBlink { 50% { opacity: .45; } }
+@keyframes surfacePulse { 50% { opacity: .45; } }
+.signals-paused *, .lab-paused .signal-travel, .lab-paused .circuit-led { animation-play-state: paused !important; }
+.lab-workspace-legend { position: absolute; left: 22px; right: 22px; bottom: 12px; display: flex; align-items: center; gap: 20px; pointer-events: none; font: 8px monospace; letter-spacing: .6px; color: #7a886d; }
+.lab-workspace-legend span { display: flex; align-items: center; gap: 6px; }
+.lab-workspace-legend i { display: inline-block; width: 15px; height: 2px; }
+.lab-live-dot { margin-left: auto; }
+.lab-live-dot::before { content: ''; width: 5px; height: 5px; background: #7c9b63; border-radius: 50%; }
+.lab-three, .device-workbench { width: 100%; height: 100%; }
+.lab-three > p { padding: 50px; color: #7c8d6e; }
+.device-workbench { position: relative; }
+.device-hover-label { position: absolute; top: 45px; left: 50%; transform: translateX(-50%); pointer-events: none; background: #25392eef; border: 1px solid #567654; border-radius: 4px; color: #e1edda; padding: 9px 15px; font-size: 11px; text-align: center; }
+.device-hover-label span { display: block; color: #98b18d; font-size: 9px; margin-top: 4px; }
+.lab-inspector { position: absolute; right: 22px; bottom: 38px; width: 300px; background: #f9fbf3f5; border: 1px solid #aebea1; box-shadow: 0 8px 24px #30452b22; border-radius: 5px; padding: 20px; z-index: 5; }
+.lab-inspector-label { font: 8px monospace; letter-spacing: 1.2px; color: #829578; }
+.lab-inspector h2 { font-size: 16px; font-weight: 550; color: #3c573c; margin: 10px 20px 9px 0; }
+.lab-inspector code { font: 10px/1.8 monospace; color: #6c8260; }
+.lab-inspector p { font-size: 11px; line-height: 1.8; color: #7b8a70; margin: 12px 0; }
+.lab-dismiss { position: absolute; top: 10px; right: 10px; border: 0; background: transparent; font-size: 18px; padding: 0 4px; color: #8a9b7f; }
+.lab-inspector-reading { padding-top: 12px; border-top: 1px solid #dce4d1; font: 12px monospace; color: #4a7250; }
+.lab-footer { height: 38px; display: flex; align-items: center; gap: 24px; flex-shrink: 0; border-top: 1px solid #c7d0b9; background: #f2f5e9; padding: 0 24px; font: 9px monospace; color: #7b8971; }
+.lab-footer > span:first-child i { display: inline-block; width: 5px; height: 5px; background: #85a974; border-radius: 50%; margin-right: 7px; }
+.lab-footer > div { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.lab-footer button { background: none; border: 0; border-left: 1px solid #d8e0cc; border-radius: 0; font: 10px sans-serif; padding: 5px 12px; }
+.lab-footer button b { font-size: 9px; font-weight: 400; background: #e0e8d4; padding: 2px 5px; border-radius: 3px; }
+.lab-error { display: flex; justify-content: space-between; padding: 7px 24px; background: #f3e1d4; color: #8a5b41; font-size: 11px; flex-shrink: 0; }
+.lab-error button { border: 0; padding: 0 4px; background: none; }
+.lab-drawer { position: absolute; right: 18px; bottom: 46px; width: 430px; max-width: calc(100vw - 36px); max-height: min(480px,65vh); overflow: auto; background: #fafbf5; border: 1px solid #adbc9f; border-radius: 6px; box-shadow: 0 10px 40px #2d402f25; z-index: 8; }
+.lab-drawer header { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid #dce3d1; }
+.lab-drawer h2 { margin: 0; font-size: 12px; font-weight: 550; }
+.lab-drawer header button { border: 0; padding: 0 4px; background: none; font-size: 18px; }
+.lab-drawer pre { padding: 18px; font: 11px/1.8 monospace; color: #5c7756; margin: 0; overflow-x: auto; }
+.lab-drawer ol { list-style: none; padding: 4px 18px; margin: 0; }
+.lab-drawer li { padding: 12px 0; border-bottom: 1px solid #e1e7d7; font-size: 11px; line-height: 1.6; }
+.lab-drawer time { display: block; font: 9px monospace; color: #8c9b81; margin-bottom: 5px; }
+.lab-help { padding: 4px 18px; font-size: 11px; line-height: 1.9; color: #788a6c; }
+.lab-loading { padding: 60px; color: #7a8b6c; }
+@media (max-width: 1000px) { .lab-toolbar { padding: 8px 14px; flex-wrap: wrap; gap: 7px; } .lab-heading { padding: 0 14px; } .lab-heading > div { gap: 9px; } .lab-instruments > button { padding: 12px 14px; } .lab-sparkline { width: 65px; } .lab-tools label { font-size: 0; gap: 0; } .lab-separator { margin: 0; } .lab-safety-note { display: none; } .lab-canvas-caption { font-size: 8px; } }
+@media (max-width: 760px) { .lab-heading { height: 53px; } .lab-heading h1 { font-size: 14px; } .lab-station-id { display: none; } .lab-heading .lab-status { font-size: 7px; padding: 4px; letter-spacing: 0; } .lab-heading .lab-status::before { display: none; } .lab-view-switch button { font-size: 9px; padding: 5px 7px; } .lab-view-switch { gap: 0 !important; } .lab-toolbar { padding: 7px 10px; } .lab-tools { gap: 4px; } .lab-tools button { font-size: 9px; padding: 6px 8px; } .lab-tools select { min-width: 110px; font-size: 10px; } .lab-instruments { grid-template-columns: repeat(4,1fr); } .lab-instruments > button { padding: 9px 8px; display: flex; flex-direction: column; gap: 4px; min-width: 0; } .lab-instruments > button > span { font-size: 7px; letter-spacing: 0; } .lab-instruments > button span small { display: none; } .lab-instruments > button b { font-size: 23px; } .lab-instruments > button .lab-valve-value { font-size: 12px; white-space: nowrap; margin-top: 4px; } .lab-instruments > button > small { display: none; } .lab-sparkline { height: 18px; width: 60px; align-self: start; } .lab-valve-value em { width: 5px; height: 5px; margin-right: 4px; } .simulation-schematic { overflow: auto; } .schematic-svg { min-width: 800px; padding: 24px 6px 10px; } .lab-canvas-caption span:nth-child(2) { display: none; } .lab-canvas-caption { left: 10px; top: 10px; } .lab-workspace-legend { left: 10px; right: 10px; gap: 9px; font-size: 6px; } .lab-inspector { right: 10px; bottom: 32px; width: min(300px,calc(100% - 20px)); padding: 16px; } .lab-footer { padding: 0 10px; gap: 0; font-size: 8px; } .lab-footer button { padding: 4px 8px; font-size: 9px; } .lab-live-dot { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .signal-travel, .circuit-led, .circuit-water-surface { animation: none !important; } }

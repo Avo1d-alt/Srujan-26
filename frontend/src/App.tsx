@@ -1,21 +1,27 @@
 // AquaTwin: three 3D views (PRD §8.6) + a 2D dashboard (§8.8). The HUD on top shows live status everywhere.
-import { CameraControls, Environment, Stats } from '@react-three/drei'
+import { CameraControls, Stats } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Bloom, EffectComposer } from '@react-three/postprocessing'
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { AlertDetail, alarm } from './AlertDetail'
-import { Campus } from './Campus'
 import { Chaos } from './Chaos'
 import { Dashboard } from './Dashboard'
-import { Hardware, HardwareOverlay } from './Hardware'
-import { Journey } from './Journey'
+import { SceneBoundary, webglAvailable, lowGpu } from './SceneBoundary'
 import { useT } from './i18n'
 import { Icon } from './Icon'
 import { COLORS, JOURNEY_HALF_W, journeyFreeW, layout, type Node } from './layout'
-import { live, useLive, useNetwork, useTick, type Msg, type Network } from './live'
+import { live, useConnection, useLive, useNetwork, useTick, type Msg, type Network } from './live'
 
-type View = 'campus' | 'hardware' | 'journey' | 'dashboard'
+const Quality = lazy(() => import('./Quality').then((m) => ({ default: m.Quality })))
+const Campus = lazy(() => import('./Campus').then((m) => ({ default: m.Campus })))
+const Hardware = lazy(() => import('./Hardware').then((m) => ({ default: m.Hardware })))
+const HardwareOverlay = lazy(() => import('./Hardware').then((m) => ({ default: m.HardwareOverlay })))
+const Journey = lazy(() => import('./Journey').then((m) => ({ default: m.Journey })))
+
+type View = 'campus' | 'hardware' | 'journey' | 'dashboard' | 'quality'
+type SceneView = Exclude<View, 'dashboard' | 'quality'>
+const isScene = (v: View): v is SceneView => v !== 'dashboard' && v !== 'quality'
 type Cam = [number, number, number, number, number, number]
 const CAMERA: Record<'campus' | 'hardware', Cam> = {
   campus: [-38, 62, 78, 2, 0, 0],
@@ -36,7 +42,15 @@ function journeyCamera(w = window.innerWidth, h = window.innerHeight): Cam {
   const y = LOOK_Y - (((bottom - top) / 2) * unit) / Math.cos(ELEV)     // and up, clear of the chaos panel
   return [x, y + d * Math.sin(ELEV), d * Math.cos(ELEV), x, y, 0]
 }
-const cameraFor = (v: Exclude<View, 'dashboard'>): Cam => (v === 'journey' ? journeyCamera() : CAMERA[v])
+const cameraFor = (v: SceneView): Cam => (v === 'journey' ? journeyCamera() : CAMERA[v])
+
+/** Points the camera at the current view. It lives inside the canvas because the canvas mounts late (on the first
+ *  3D view) and its scenes load lazily: only here do we know the controls exist. */
+function Aim({ view }: { view: SceneView }) {
+  const controls = useThree((s) => s.controls) as unknown as CameraControls | null
+  useEffect(() => { controls?.setLookAt(...cameraFor(view), true) }, [controls, view])
+  return null
+}
 
 /** Sky, fog and sun. Outdoors they follow the sim clock: day, dusk, night (jump to 02:00 goes dark). */
 function Lights({ outdoor }: { outdoor: boolean }) {
@@ -73,6 +87,7 @@ function Lights({ outdoor }: { outdoor: boolean }) {
 }
 
 function Hud({ view, go, node, net, onAlert }: { view: View; go: (v: View) => void; node: Node | null; net: Network | null; onAlert: (id: number) => void }) {
+  const connected = useConnection()
   const m = useLive(250)
   const [short, setShort] = useState(() => window.innerHeight < SHORT)
   useEffect(() => {
@@ -83,7 +98,9 @@ function Hud({ view, go, node, net, onAlert }: { view: View; go: (v: View) => vo
   const t = m?.sim_time ? new Date(m.sim_time) : null
   const alerts = m?.open_alerts ?? []
   const [shut, setShut] = useState(false)
-  const [sound, setSound] = useState(true)
+  const [mobileAlerts, setMobileAlerts] = useState(false)
+  const [sound, setSound] = useState(false)
+  const sourceShut = m?.quality?.valve === 'CLOSED'      // the water-quality station closed the source valve
   const onTick = useCallback((x: Msg) => { if (sound && x.new_alerts.some((a) => a.severity === 'critical')) alarm() }, [sound])
   useTick(onTick)
   const { t: tr } = useT()
@@ -92,7 +109,7 @@ function Hud({ view, go, node, net, onAlert }: { view: View; go: (v: View) => vo
       <header className="top">
         <div className="brand"><span className="mark"><Icon name="drop" size={15} /></span><b>AquaTwin</b><span>{tr('hud.tag')}</span></div>
         <nav>
-          {(['campus', 'hardware', 'journey', 'dashboard'] as View[]).map((v) => (
+          {(['dashboard', 'campus', 'hardware', 'journey', 'quality'] as View[]).map((v) => (
             <button key={v} className={v === view ? 'on' : ''} onClick={() => go(v)} title="click again to re-centre the camera">
               {tr(`nav.${v}`)}{v === 'hardware' && node ? ` (${node.flow})` : ''}
             </button>
@@ -100,15 +117,17 @@ function Hud({ view, go, node, net, onAlert }: { view: View; go: (v: View) => vo
         </nav>
         <div className="clock">
           {t ? t.toLocaleString('en-IN', { weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : 'connecting…'}
-          <small>{m ? `${m.speed}× · ${m.paused ? 'paused' : 'live'}` : ''}</small>
+          <small className={connected ? '' : 'offline'}>{!connected ? 'Reconnecting · readings may be stale' : m ? `${m.speed}× · ${m.paused ? 'paused' : 'live'}` : 'Connecting'}</small>
         </div>
         <div className="kpi"><b>₹{(m?.totals.rupees_lost ?? 0).toLocaleString('en-IN')}</b><small>{tr('hud.lost')}</small></div>
         <div className="kpi good"><b>{((m?.totals.litres_saved ?? 0) / 1000).toFixed(0)} kL</b><small>{tr('hud.saved')}</small></div>
+        <button className="incidents-toggle" onClick={() => setMobileAlerts(!mobileAlerts)} aria-expanded={mobileAlerts}>Incidents {alerts.length}</button>
         <button className="mute" onClick={() => setSound(!sound)} title="alarm sound for critical alerts" aria-label="alarm sound" aria-pressed={sound}><Icon name={sound ? 'bell' : 'bellOff'} size={16} /></button>
       </header>
-      <aside className={`alerts ${shut ? 'shut' : ''}`}>
-        <h3 onClick={() => setShut(!shut)} title="click to show / hide">{tr('hud.alerts')} <span>{alerts.length}</span><Icon name={shut ? 'right' : 'down'} size={14} className="chev" /></h3>
-        {alerts.length === 0 && <p className="calm">{tr('hud.calm')}</p>}
+      <aside className={`alerts ${shut ? 'shut' : ''} ${mobileAlerts ? 'mobile-open' : ''}`}>
+        <h3 onClick={() => setShut(!shut)} title="click to show / hide">{tr('hud.alerts')} <span>{alerts.length + (sourceShut ? 1 : 0)}</span><Icon name={shut ? 'right' : 'down'} size={14} className="chev" /></h3>
+        {sourceShut && <button className="quality-side-incident" onClick={() => go('quality')}><b><i className="sev" />Source quality · V-Q closed</b><p>{m?.quality?.reason}</p><small>Inspect the water-quality station</small></button>}
+        {alerts.length === 0 && !sourceShut && <p className="calm">{tr('hud.calm')}</p>}
         {alerts.slice().reverse().map((a) => (
           <div key={a.id} className={`alert ${a.severity}`} onClick={() => onAlert(a.id)} title="click for details">
             <b><i className="sev" />{a.type.replace('_', ' ')} · {a.location_name}</b>
@@ -124,16 +143,17 @@ function Hud({ view, go, node, net, onAlert }: { view: View; go: (v: View) => vo
 
 export default function App() {
   const net = useNetwork()
-  const [view, setView] = useState<View>('campus')
+  const [view, setView] = useState<View>('dashboard')
+  const [has3d] = useState(webglAvailable)
+  const [sceneReady, setSceneReady] = useState(false)      // the canvas mounts on the first 3D view, not before
   const [node, setNode] = useState<Node | null>(null)
   const cam = useRef<CameraControls>(null!)
   const lay = useMemo(() => (net ? layout(net) : null), [net])
   const current = node ?? lay?.nodes.find((n) => n.id === 'B3') ?? null
 
   const [detail, setDetail] = useState<number | null>(null)
-  const [scene, setScene] = useState<Exclude<View, 'dashboard'>>('campus')     // last 3D view, kept behind the dashboard
-  useEffect(() => { if (view !== 'dashboard') setScene(view) }, [view])
-  useEffect(() => { if (view !== 'dashboard') cam.current?.setLookAt(...cameraFor(view), true) }, [view])
+  const [scene, setScene] = useState<SceneView>('campus')     // last 3D view, kept behind the dashboard
+  useEffect(() => { if (isScene(view)) setScene(view) }, [view])
   useEffect(() => {                              // the journey row is fitted to the window: refit when it or the chaos panel changes size
     if (view !== 'journey') return
     const fit = () => cam.current?.setLookAt(...journeyCamera(), true)
@@ -143,7 +163,7 @@ export default function App() {
     window.addEventListener('resize', fit)
     return () => { seen.disconnect(); window.removeEventListener('resize', fit) }
   }, [view])
-  const go = (v: View) => { setView(v); if (v !== 'dashboard') cam.current?.setLookAt(...cameraFor(v), true) }
+  const go = (v: View) => { if (isScene(v)) setSceneReady(true); setView(v); if (isScene(v)) cam.current?.setLookAt(...cameraFor(v), true) }   // a second click re-centres
 
   const openNode = (n: Node) => {      // fly into the box, then open the hardware view
     setNode(n)
@@ -151,30 +171,33 @@ export default function App() {
   }
 
   return (
-    <div className="app">
+    <div className={`app view-${view}`}>
       {view === 'dashboard' && net && <Dashboard net={net} onAlert={setDetail} />}
+      {view === 'quality' && <Suspense fallback={<div className="loading">Loading water-quality station…</div>}><Quality /></Suspense>}
       {/* the 3D canvas stays mounted (hidden, paused) on the dashboard: unmounting it mid-render breaks drei's labels */}
-      <Canvas
-        frameloop={view === 'dashboard' ? 'never' : 'always'}
-        style={{ visibility: view === 'dashboard' ? 'hidden' : 'visible' }}
-        shadows="soft"
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+      {has3d && sceneReady ? <SceneBoundary fallback={<div className="scene-error"><h2>3D view unavailable</h2><p>Your monitoring dashboard is still running.</p><button onClick={() => go('dashboard')}>Return to dashboard</button></div>}><Canvas
+        frameloop={!isScene(view) ? 'never' : 'always'}
+        style={{ visibility: !isScene(view) ? 'hidden' : 'visible' }}
+        shadows={!lowGpu}
+        gl={{ antialias: !lowGpu, powerPreference: 'high-performance' }}
         camera={{ position: [-60, 90, 110], fov: 40, near: 0.1, far: 1000 }}
-        dpr={[1, 2]}
+        dpr={lowGpu ? 1 : [1, 1.5]}
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05 }}>
         <Lights outdoor={scene === 'campus'} />
-        <Suspense fallback={null}><Environment preset="city" environmentIntensity={0.35} /></Suspense>
         <CameraControls ref={cam} makeDefault maxPolarAngle={Math.PI / 2.1} minDistance={2} maxDistance={220} />
-        {net && scene === 'campus' && <Campus net={net} onOpenNode={openNode} />}
-        {scene === 'hardware' && current && <Hardware node={current} />}
-        {scene === 'journey' && <Journey />}
-        <EffectComposer><Bloom luminanceThreshold={0.9} intensity={0.7} mipmapBlur /></EffectComposer>
+        <Aim view={scene} />
+        <Suspense fallback={null}>
+          {net && scene === 'campus' && <Campus net={net} onOpenNode={openNode} />}
+          {scene === 'hardware' && current && <Hardware node={current} />}
+          {scene === 'journey' && <Journey />}
+        </Suspense>
+        {!lowGpu && <EffectComposer><Bloom luminanceThreshold={0.9} intensity={0.35} mipmapBlur /></EffectComposer>}
         {new URLSearchParams(location.search).has('fps') && <Stats />}
-      </Canvas>
+      </Canvas></SceneBoundary> : !has3d && isScene(view) && <div className="scene-error"><h2>3D is disabled on this browser</h2><p>Live monitoring and controls remain available.</p><button onClick={() => go('dashboard')}>Return to dashboard</button></div>}
       <Hud view={view} go={go} node={view === 'hardware' ? current : null} net={net} onAlert={setDetail} />
       {detail != null && <AlertDetail id={detail} onClose={() => setDetail(null)} />}
-      {view === 'hardware' && current && <HardwareOverlay node={current} />}
-      {!net && <div className="loading">Connecting to the AquaTwin API at 127.0.0.1:8000 …</div>}
+      {view === 'hardware' && current && <Suspense fallback={null}><HardwareOverlay node={current} /></Suspense>}
+      {!net && <div className="loading">Connecting to the campus network…</div>}
     </div>
   )
 }
