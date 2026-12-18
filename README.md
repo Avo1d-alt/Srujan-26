@@ -37,6 +37,9 @@ python check_m4.py   # insights: forecast error <= 15%, recommendations, fair su
 python demo_check.py # rehearses DEMO.md twice against the running API (run the API with phone alerts off)
 ```
 
+## ESP32 simulation (Wokwi)
+The sensor box runs as firmware in the Wokwi simulator, fed from the twin through a read-only feed (`backend/signals.py`). See `wokwi/README.md`.
+
 ## Architecture
 
 ```

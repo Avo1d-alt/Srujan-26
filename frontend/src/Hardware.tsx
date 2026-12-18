@@ -550,6 +550,21 @@ function Card({ title, children }: { title: React.ReactNode; children: React.Rea
   return <div className={`card ${shut ? 'shut' : ''}`}><h4 onClick={() => setShut(!shut)} title="click to show / hide">{title} {shut ? '▸' : '▾'}</h4>{children}</div>
 }
 
+/** The same box as running firmware in the Wokwi simulator (saved project link in VITE_WOKWI_URL). */
+const WOKWI_URL = (import.meta as unknown as { env: Record<string, string | undefined> }).env.VITE_WOKWI_URL
+function CircuitModal({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="modal" onClick={onClose}>
+      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head"><b>🔌 Circuit: the ESP32 box as running firmware (Wokwi)</b><button onClick={onClose}>✕</button></div>
+        {WOKWI_URL
+          ? <iframe src={WOKWI_URL} title="Wokwi circuit" allow="clipboard-write" />
+          : <p className="how" style={{ padding: 16 }}>Not linked yet. Save the Wokwi project (see <code>wokwi/README.md</code>), then set <code>VITE_WOKWI_URL</code> in <code>frontend/.env.local</code> to its link and restart the dev server.</p>}
+      </div>
+    </div>
+  )
+}
+
 export function HardwareOverlay({ node }: { node: Node }) {
   const m = useLive(400)
   const r = m?.readings ?? {}
@@ -559,17 +574,20 @@ export function HardwareOverlay({ node }: { node: Node }) {
     valve: node.valve ? m?.valves[node.valve] : m?.pump,
   }
   const hs = useHw()
+  const [circuit, setCircuit] = useState(false)
   const parts = PARTS.filter((p) => !p.level || node.level)
   const idx = parts.findIndex((p) => p.id === hs.sel)
   const step = (d: number) => setHw({ sel: parts[(idx + d + parts.length) % parts.length].id })
   const p = idx >= 0 ? parts[idx] : null
   return (
     <div className="hw">
+      {circuit && <CircuitModal onClose={() => setCircuit(false)} />}
       <div className="card partcard">
         <div className="tour">
           <button onClick={() => (p ? step(-1) : setHw({ sel: parts[0].id }))}>{p ? '◀' : '▶ Start tour'}</button>
           {p && <button onClick={() => step(1)}>▶</button>}
           <button className={hs.explode ? 'on' : ''} onClick={() => setHw({ explode: !hs.explode })}>Exploded view</button>
+          <button onClick={() => setCircuit(true)}>Circuit</button>
           {p && <button onClick={() => setHw({ sel: null, home: hs.home + 1 })}>✕</button>}
         </div>
         {p ? (

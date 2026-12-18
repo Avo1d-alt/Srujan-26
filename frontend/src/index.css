@@ -244,3 +244,10 @@ html, body, #root { margin: 0; height: 100%; overflow: hidden; }
 /* hardware cards on the dark theme */
 .partcard .how, .partcard p.how { color: #9fb8c9; } .partcard h4 small { color: #8FA9BC; }
 .tour button { background: rgba(111, 211, 242, .14); color: #d8ecf7; } .tour button:hover, .tour button.on { background: #6FD3F2; color: #06121A; }
+
+/* circuit (Wokwi) modal */
+.modal { position: fixed; inset: 0; z-index: 60; background: rgba(4, 12, 20, .72); display: grid; place-items: center; }
+.modal-box { width: min(1200px, 92vw); height: min(760px, 86vh); background: #0e1b27; border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; color: #d8ecf7; }
+.modal-head button { border: 0; background: rgba(111, 211, 242, .14); color: #d8ecf7; border-radius: 7px; padding: 4px 10px; cursor: pointer; }
+.modal-box iframe { flex: 1; border: 0; width: 100%; background: #1a1a1a; }
