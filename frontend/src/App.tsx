@@ -204,7 +204,7 @@ export default function App() {
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05 }}>
         <Lights outdoor={scene === 'campus'} bench={scene === 'hardware' || scene === 'combined'} />
 
-        <CameraControls ref={cam} makeDefault maxPolarAngle={Math.PI / 2.1} minDistance={2} maxDistance={220} />
+        <CameraControls ref={cam} makeDefault minPolarAngle={0} maxPolarAngle={Math.PI} minDistance={2} maxDistance={260} />
         <Aim view={scene} />
         <Suspense fallback={null}>
           {net && scene === 'campus' && <Campus net={net} onOpenNode={openNode} onOpenQuality={() => go('quality')} />}

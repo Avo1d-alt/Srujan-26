@@ -205,6 +205,6 @@ export default function QualityScene({ q, selected, onSelect, running = true }: 
   return <div className="device-workbench"><Canvas shadows={!lowGpu} dpr={lowGpu ? 1 : [1, 1.5]} camera={{ position: [9, 12.8, 12], fov: 42 }}>
     <color attach="background" args={[theme === 'dark' ? '#1a1e25' : '#e8edf3']} /><ambientLight intensity={1.2} /><hemisphereLight args={['#f4f7fb', '#9aa6b4', 1]} /><directionalLight position={[-5, 12, 6]} intensity={2.4} castShadow={!lowGpu} shadow-mapSize={[2048, 2048]} shadow-bias={-.0005} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} />
     <Station q={q} selected={selected} onSelect={onSelect} running={running} onHover={setHover} hover={hover} />
-    <OrbitControls makeDefault minDistance={7} maxDistance={26} maxPolarAngle={Math.PI / 2.15} target={[0, .3, -.1]} /><Focus selected={selected} />
+    <OrbitControls makeDefault minDistance={4} maxDistance={34} minPolarAngle={0} maxPolarAngle={Math.PI} target={[0, .3, -.1]} /><Focus selected={selected} />
   </Canvas>{hover && <div className="device-hover-label"><b>{DEVICE_INFO[hover].title}</b><span>{DEVICE_INFO[hover].pin}</span><span className="hw-hover-live">{hoverReading(q, hover)}</span></div>}</div>
 }
