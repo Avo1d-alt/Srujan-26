@@ -659,6 +659,9 @@ html { --ease-power2-inout: linear(0, 0.001 6.3%, 0.0052 10.9%, 0.0135 15%, 0.02
 }
 }
 </style>
+<style>
+.opening__img, .area__img, .city img, .probono__img, .contact__photo img { filter: none !important; mix-blend-mode: normal !important; }
+</style>
 </head>
 <body>
 <!-- navigation: fixed bar: logo, seven section links and an Open the live demo button; hides on scroll down; full-screen menu below 1000 px -->
@@ -695,7 +698,7 @@ html { --ease-power2-inout: linear(0, 0.001 6.3%, 0.0052 10.9%, 0.0135 15%, 0.02
 <!-- opening: two screens: a monochrome mountain photo in fog with the stepped h1 and a lead, then a statement and a paragraph about the firm inked out of the white (animation: scene:opening) -->
 <section id="opening" class="opening" data-8b-section="opening">
   <div class="opening__stage">
-    <div class="opening__photo"><img class="opening__img" src="img/campus-day.jpg" alt="The AquaTwin 3D campus in daylight" width="1600" height="900" fetchpriority="high"></div>
+    <div class="opening__photo"><img class="opening__img" src="img/abstract-1.svg" alt="" width="1600" height="900" fetchpriority="high"></div>
     <div class="opening__fog opening__fog--1" aria-hidden="true"></div>
     <div class="opening__fog opening__fog--2" aria-hidden="true"></div>
   </div>
@@ -734,7 +737,7 @@ html { --ease-power2-inout: linear(0, 0.001 6.3%, 0.0052 10.9%, 0.0135 15%, 0.02
       <span class="mark area__mark" data-8b-motion="mark" data-8b-enter="55% toggle" aria-hidden="true" hidden></span>
       <div class="area__media">
         <div class="area__figure" aria-hidden="true"><span class="area__piece"></span><span class="area__piece"></span></div>
-        <figure class="area__photo"><img class="area__img" src="img/leak-jets.jpg" alt="Water jets from a leak on the 3D campus pipes" width="1600" height="900" loading="lazy"></figure>
+        <figure class="area__photo"><img class="area__img" src="img/abstract-2.svg" alt="" width="1600" height="900" loading="lazy"></figure>
       </div>
       <h3 class="m-text-2 area__title"><span>Leak &amp;</span> <span>Fault detection</span></h3>
       <div class="area__text">
@@ -754,7 +757,7 @@ html { --ease-power2-inout: linear(0, 0.001 6.3%, 0.0052 10.9%, 0.0135 15%, 0.02
       <span class="mark area__mark" data-8b-motion="mark" data-8b-enter="55% toggle" aria-hidden="true" hidden></span>
       <div class="area__media">
         <div class="area__figure" aria-hidden="true"><span class="area__piece"></span><span class="area__piece"></span><span class="area__piece"></span><span class="area__piece"></span></div>
-        <figure class="area__photo"><img class="area__img" src="img/campus-sunset.jpg" alt="Rooftop tanks and the campus at sunset" width="1600" height="900" loading="lazy"></figure>
+        <figure class="area__photo"><img class="area__img" src="img/abstract-3.svg" alt="" width="1600" height="900" loading="lazy"></figure>
       </div>
       <h3 class="m-text-2 area__title"><span>Tanks &amp;</span> <span>Supply</span></h3>
       <div class="area__text">
@@ -774,7 +777,7 @@ html { --ease-power2-inout: linear(0, 0.001 6.3%, 0.0052 10.9%, 0.0135 15%, 0.02
       <span class="mark area__mark" data-8b-motion="mark" data-8b-enter="55% toggle" aria-hidden="true" hidden></span>
       <div class="area__media">
         <div class="area__figure" aria-hidden="true"><span class="area__piece"></span><span class="area__piece"></span></div>
-        <figure class="area__photo"><img class="area__img" src="img/quality-bench.jpg" alt="The water-quality bench in 3D, with probes and an ESP32" width="1600" height="900" loading="lazy"></figure>
+        <figure class="area__photo"><img class="area__img" src="img/abstract-4.svg" alt="" width="1600" height="900" loading="lazy"></figure>
       </div>
       <h3 class="m-text-2 area__title"><span>Water &amp;</span> <span>Quality</span></h3>
       <div class="area__text">
@@ -794,7 +797,7 @@ html { --ease-power2-inout: linear(0, 0.001 6.3%, 0.0052 10.9%, 0.0135 15%, 0.02
       <span class="mark area__mark" data-8b-motion="mark" data-8b-enter="55% toggle" aria-hidden="true" hidden></span>
       <div class="area__media">
         <div class="area__figure" aria-hidden="true"><span class="area__piece"></span><span class="area__piece"></span><span class="area__piece"></span></div>
-        <figure class="area__photo"><img class="area__img" src="img/dashboard.jpg" alt="The AquaTwin dashboard with map, alerts and scores" width="1600" height="900" loading="lazy"></figure>
+        <figure class="area__photo"><img class="area__img" src="img/abstract-5.svg" alt="" width="1600" height="900" loading="lazy"></figure>
       </div>
       <h3 class="m-text-2 area__title"><span>Forecast</span> <span>&amp; Savings</span></h3>
       <div class="area__text">
@@ -850,16 +853,16 @@ html { --ease-power2-inout: linear(0, 0.001 6.3%, 0.0052 10.9%, 0.0135 15%, 0.02
   <h2 class="m-text-3 offices__title">Ten views of one network, from a 3D campus to a circuit.</h2>
   <div class="offices__stage">
     <ul class="offices__ring" data-8b-items>
-      <li class="city" style="--city-i: -4.5"><img src="img/campus-day.jpg" alt="The 3D campus by day" width="1600" height="900" loading="lazy"></li>
-      <li class="city" style="--city-i: -3.5"><img src="img/campus-sunset.jpg" alt="The campus at sunset, with glowing street lamps" width="1600" height="900" loading="lazy"></li>
-      <li class="city" style="--city-i: -2.5"><img src="img/campus-night.jpg" alt="The campus at night" width="1600" height="900" loading="lazy"></li>
-      <li class="city" style="--city-i: -1.5"><img src="img/dashboard.jpg" alt="The dashboard with map, alerts and scores" width="1600" height="900" loading="lazy"></li>
-      <li class="city" style="--city-i: -.5"><img src="img/burst.jpg" alt="A pipe burst on the campus view" width="1600" height="900" loading="lazy"></li>
-      <li class="city" style="--city-i: .5"><img src="img/leak-jets.jpg" alt="Water jets from a leak" width="1600" height="900" loading="lazy"></li>
-      <li class="city" style="--city-i: 1.5"><img src="img/quality-bench.jpg" alt="The water-quality bench in 3D" width="1600" height="900" loading="lazy"></li>
-      <li class="city" style="--city-i: 2.5"><img src="img/quality-circuit.jpg" alt="The water-quality circuit in 2D" width="1600" height="900" loading="lazy"></li>
-      <li class="city" style="--city-i: 3.5"><img src="img/combined.jpg" alt="The combined circuit, one ESP32 for pipes and water quality" width="1600" height="900" loading="lazy"></li>
-      <li class="city" style="--city-i: 4.5"><img src="img/journey.jpg" alt="The data journey from sensor to alert" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: -4.5"><img src="img/abstract-1.svg" alt="" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: -3.5"><img src="img/abstract-3.svg" alt="" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: -2.5"><img src="img/abstract-7.svg" alt="" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: -1.5"><img src="img/abstract-5.svg" alt="" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: -.5"><img src="img/abstract-6.svg" alt="" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: .5"><img src="img/abstract-2.svg" alt="" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: 1.5"><img src="img/abstract-4.svg" alt="" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: 2.5"><img src="img/abstract-8.svg" alt="" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: 3.5"><img src="img/abstract-9.svg" alt="" width="1600" height="900" loading="lazy"></li>
+      <li class="city" style="--city-i: 4.5"><img src="img/abstract-10.svg" alt="" width="1600" height="900" loading="lazy"></li>
     </ul>
     <p class="m-text-6 offices__note">The same simulated campus, shown ten ways: by day, at sunset and at night, on the dashboard, in a burst and a leak, on the water-quality bench and its circuit, in the combined circuit, and along the data journey.</p>
   </div>
@@ -898,7 +901,7 @@ html { --ease-power2-inout: linear(0, 0.001 6.3%, 0.0052 10.9%, 0.0135 15%, 0.02
 </section>
 <!-- pro bono: a photo beside a large statement and three items of pro bono work -->
 <section id="probono" class="probono" data-8b-section="pro bono">
-  <figure class="probono__photo"><img class="probono__img" data-8b-motion="drift" src="img/campus-night.jpg" alt="The AquaTwin campus at night" width="1600" height="900" loading="lazy"></figure>
+  <figure class="probono__photo"><img class="probono__img" data-8b-motion="drift" src="img/abstract-7.svg" alt="" width="1600" height="900" loading="lazy"></figure>
   <div class="probono__text">
     <h2 class="m-text-3" data-8b-motion="ink" data-8b-split="words">Everything here is simulated, and every result can be checked.</h2>
     <ul class="probono__list" data-8b-items>
@@ -953,10 +956,10 @@ html { --ease-power2-inout: linear(0, 0.001 6.3%, 0.0052 10.9%, 0.0135 15%, 0.02
 <section id="contact" class="contact" data-8b-section="contact">
   <h2 class="m-text-3 contact__statement" data-8b-motion="ink" data-8b-split="words">Fire a burst, then watch the brain find it, shut the valve and count the litres saved.</h2>
   <div class="contact__fan" data-8b-items data-8b-box="contact-m4@section" data-8b-fixed="4">
-    <figure class="contact__photo" data-8b-box="contact-m3@section" style="--contact-figure-contact-photo-rotate-from: -9deg; --contact-figure-contact-photo---contact-figure-contact-photo-tx-from: 1; --contact-figure-contact-photo-translate-from: 22.933vw; --contact-figure-contact-photo-translate-from-2: 22.933vw"><img src="img/combined.jpg" alt="The combined ESP32 circuit" width="1600" height="900" loading="lazy"></figure>
-    <figure class="contact__photo" data-8b-box="contact-m5@section" style="--contact-figure-contact-photo-rotate-from: 6deg; --contact-figure-contact-photo---contact-figure-contact-photo-tx-from: 0.47037; --contact-figure-contact-photo-translate-from: -53.538%; --contact-figure-contact-photo-translate-from-2: 22.933vw"><img src="img/journey.jpg" alt="The data journey from sensor to alert" width="1600" height="900" loading="lazy"></figure>
-    <figure class="contact__photo" data-8b-box="contact-m7@section" style="--contact-figure-contact-photo-rotate-from: -4deg; --contact-figure-contact-photo---contact-figure-contact-photo-tx-from: 0.25; --contact-figure-contact-photo-translate-from: 22.933vw; --contact-figure-contact-photo-translate-from-2: -53.538%"><img src="img/quality-circuit.jpg" alt="The water-quality circuit" width="1600" height="900" loading="lazy"></figure>
-    <figure class="contact__photo" data-8b-box="contact-m6@section" style="--contact-figure-contact-photo-rotate-from: 8deg; --contact-figure-contact-photo---contact-figure-contact-photo-tx-from: 0.5; --contact-figure-contact-photo-translate-from: -53.538%; --contact-figure-contact-photo-translate-from-2: -53.538%"><img src="img/burst.jpg" alt="A burst on the campus" width="1600" height="900" loading="lazy"></figure>
+    <figure class="contact__photo" data-8b-box="contact-m3@section" style="--contact-figure-contact-photo-rotate-from: -9deg; --contact-figure-contact-photo---contact-figure-contact-photo-tx-from: 1; --contact-figure-contact-photo-translate-from: 22.933vw; --contact-figure-contact-photo-translate-from-2: 22.933vw"><img src="img/abstract-9.svg" alt="" width="1600" height="900" loading="lazy"></figure>
+    <figure class="contact__photo" data-8b-box="contact-m5@section" style="--contact-figure-contact-photo-rotate-from: 6deg; --contact-figure-contact-photo---contact-figure-contact-photo-tx-from: 0.47037; --contact-figure-contact-photo-translate-from: -53.538%; --contact-figure-contact-photo-translate-from-2: 22.933vw"><img src="img/abstract-10.svg" alt="" width="1600" height="900" loading="lazy"></figure>
+    <figure class="contact__photo" data-8b-box="contact-m7@section" style="--contact-figure-contact-photo-rotate-from: -4deg; --contact-figure-contact-photo---contact-figure-contact-photo-tx-from: 0.25; --contact-figure-contact-photo-translate-from: 22.933vw; --contact-figure-contact-photo-translate-from-2: -53.538%"><img src="img/abstract-8.svg" alt="" width="1600" height="900" loading="lazy"></figure>
+    <figure class="contact__photo" data-8b-box="contact-m6@section" style="--contact-figure-contact-photo-rotate-from: 8deg; --contact-figure-contact-photo---contact-figure-contact-photo-tx-from: 0.5; --contact-figure-contact-photo-translate-from: -53.538%; --contact-figure-contact-photo-translate-from-2: -53.538%"><img src="img/abstract-6.svg" alt="" width="1600" height="900" loading="lazy"></figure>
   </div>
   <div class="contact__grid">
     <form class="contact__form" action="#contact" method="post">

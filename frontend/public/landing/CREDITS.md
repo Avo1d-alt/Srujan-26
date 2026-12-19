@@ -6,8 +6,7 @@ The copyright notice at the top of `index.html` and the "Design: 8B" footer link
 
 ## Images
 
-The template's stock photos (Unsplash) are not used. Every picture on the page is a screenshot of the AquaTwin app itself,
-in `img/`. The four team tiles are plain colour placeholders with an initial, not photos of people.
+The template's stock photos (Unsplash) are not used. The pictures are soft abstract colour fields generated for this page (`img/abstract-*.svg`). The four team tiles are plain colour placeholders with an initial, not photos of people.
 
 ## Fonts (SIL Open Font License 1.1)
 
