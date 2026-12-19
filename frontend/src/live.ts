@@ -22,6 +22,7 @@ export type Msg = {
   new_alerts: Alert[]; new_actions: Action[]; open_alerts: Alert[]; faults: Fault[]
   totals: { litres_lost: number; rupees_lost: number; litres_saved: number }
   supply: { limit: number | null; fair: boolean; index: Record<string, number | null> }
+  community_notice?: { kind: 'notice' | 'clear'; ts: string; text: string } | null
   pump_plan?: { scheduled: boolean; windows: string[]; in_window: boolean; next_change_min: number; next_is_on: boolean }
 }
 /** "Supplying now, until 09:30" / "Off, next supply 16:00" for the timed pump. */

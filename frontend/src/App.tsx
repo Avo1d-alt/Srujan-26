@@ -10,7 +10,6 @@ import { Dashboard } from './Dashboard'
 import { SceneBoundary, webglAvailable, lowGpu } from './SceneBoundary'
 import { useT } from './i18n'
 import { Icon } from './Icon'
-import { DayNight } from './DayNight'
 import { body, shared, skyAt } from './daytime'
 import { COLORS, JOURNEY_HALF_W, journeyFreeW, layout, type Node } from './layout'
 import { live, useConnection, useLive, useNetwork, useTick, type Msg, type Network } from './live'
@@ -146,7 +145,7 @@ function Hud({ view, go, node, net, onAlert }: { view: View; go: (v: View) => vo
       </header>
       <aside className={`alerts ${shut ? 'shut' : ''} ${mobileAlerts ? 'mobile-open' : ''}`}>
         <h3 onClick={() => setShut(!shut)} title="click to show / hide">{tr('hud.alerts')} <span>{alerts.length + (sourceShut ? 1 : 0)}</span><Icon name={shut ? 'right' : 'down'} size={14} className="chev" /></h3>
-        {sourceShut && <button className="quality-side-incident" onClick={() => go('quality')}><b><i className="sev" />Source quality · V-Q closed</b><p>{m?.quality?.reason}</p><small>Inspect the water-quality station</small></button>}
+        {sourceShut && <button className="quality-side-incident" onClick={() => go('quality')}><b><i className="sev" />Source quality · V-Q closed</b><p>{m?.quality?.reason}</p><small>{m?.community_notice?.kind === 'notice' ? `Community told at ${m.community_notice.ts.slice(11, 16)}: do not drink tap water for now` : 'Inspect the water-quality station'}</small></button>}
         {alerts.length === 0 && !sourceShut && <p className="calm">{tr('hud.calm')}</p>}
         {alerts.slice().reverse().map((a) => (
           <div key={a.id} className={`alert ${a.severity}`} onClick={() => onAlert(a.id)} title="click for details">
@@ -208,7 +207,7 @@ export default function App() {
         <CameraControls ref={cam} makeDefault maxPolarAngle={Math.PI / 2.1} minDistance={2} maxDistance={220} />
         <Aim view={scene} />
         <Suspense fallback={null}>
-          {net && scene === 'campus' && <Campus net={net} onOpenNode={openNode} />}
+          {net && scene === 'campus' && <Campus net={net} onOpenNode={openNode} onOpenQuality={() => go('quality')} />}
           {scene === 'hardware' && current && <Hardware node={current} />}
           {scene === 'combined' && current && <Combined node={current} />}
           {scene === 'journey' && <Journey />}
@@ -216,7 +215,6 @@ export default function App() {
         {!lowGpu && <EffectComposer><Bloom luminanceThreshold={0.9} intensity={0.35} mipmapBlur /></EffectComposer>}
         {new URLSearchParams(location.search).has('fps') && <Stats />}
       </Canvas></SceneBoundary> : !has3d && isScene(view) && <div className="scene-error"><h2>3D is disabled on this browser</h2><p>Live monitoring and controls remain available.</p><button onClick={() => go('dashboard')}>Return to dashboard</button></div>}
-      {view === 'campus' && <DayNight />}
       <Hud view={view} go={go} node={view === 'hardware' ? current : null} net={net} onAlert={setDetail} />
       {detail != null && <AlertDetail id={detail} onClose={() => setDetail(null)} />}
       {view === 'hardware' && current && <Suspense fallback={null}><HardwareOverlay node={current} /></Suspense>}

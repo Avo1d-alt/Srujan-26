@@ -128,7 +128,8 @@ class Simulator:
     def step(self):
         """Advance one tick. Returns (timestamp, {sensor_id: value or None})."""
         t, dt = self.t, N.DT_MIN
-        self.pump_on = self.pump_enabled and (not self.schedule or N.in_supply_window(t))
+        if self.schedule:                          # the timetable decides; without it pump_on is set directly by set_pump()
+            self.pump_on = self.pump_enabled and N.in_supply_window(t)
         if t.hour == 0 and t.minute == 0 and t != N.START:
             self._new_day()
         for f in [f for f in self.active if f["end"] and t >= f["end"]]:

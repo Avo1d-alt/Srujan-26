@@ -6,13 +6,20 @@ export type Pipe = { id: string; flow: string; path: V3[]; valve?: string }
 export type Node = { id: string; label: string; pos: V3; flow: string; pressure: string; level?: string; valve?: string; building?: string }
 
 export const Y = 0.9               // pipe centre height: the pipe (radius 0.52) sits on its supports, clear of the ground
+/** The water-quality station sits on the trunk line between the pump and the first junction: sampling glass, V-Q valve, controller. */
+export const QS = { x: -39, z: -3.6, scale: 1.6, drain: 1.6, valveX: -35.2, spoutZ: -3.6 - 0.85 * 1.6, spoutY: 2.75 * 1.6 }
 export const HEADER = 12           // zone header pipes run at z = ±12
 export const JUNCTION: V3 = [-30, Y, 0]
 
 export function layout(n: Network) {
   const [px, pz] = n.pump.pos
-  const pipes: Pipe[] = [{ id: 'T1', flow: 'M0', path: [[px + 4, Y, pz], JUNCTION] }]
-  const nodes: Node[] = [{ id: 'M0', label: 'Main meter', pos: [-40, Y, 0], flow: 'M0', pressure: 'PR_M0' }]
+  // The source water first goes through the quality station: T0 carries it from the pump up and over the sampling glass,
+  // T1 takes whatever the V-Q valve lets through on to the zones. If the water is not good, V-Q shuts and T1 runs dry.
+  const pipes: Pipe[] = [
+    { id: 'T0', flow: 'M0', path: [[px + 4, Y, pz], [QS.x - 4.5, Y, pz], [QS.x - 4.5, 5.6, pz], [QS.x, 5.6, pz], [QS.x, 5.6, QS.spoutZ], [QS.x, QS.spoutY, QS.spoutZ]] },
+    { id: 'T1', flow: 'M0', path: [[QS.x + QS.drain, Y, QS.z], [JUNCTION[0] - 2.5, Y, QS.z], [JUNCTION[0] - 2.5, Y, pz], JUNCTION] },
+  ]
+  const nodes: Node[] = [{ id: 'M0', label: 'Main meter', pos: [JUNCTION[0] - 1.2, Y, QS.z / 2], flow: 'M0', pressure: 'PR_M0' }]
   const valves: { id: string; pos: V3; axis: 'x' | 'z' }[] = []
   const maxX = Math.max(...n.buildings.map((b) => b.pos[0])) + 2
   for (const [k, z] of Object.entries(n.zones)) {

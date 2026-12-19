@@ -14,7 +14,8 @@ only delivers within 24 h of the recipient's last message to the business number
 
   python notify.py                     test alert to every number + template approval status
   python notify.py --all-langs         test alert in English, Hindi and Marathi to every number
-  python notify.py --create-templates  submit the template in all three languages to Meta for approval
+  python notify.py --create-templates  submit the alert template and the two water-quality notices, each in all three languages, to Meta for approval
+  python notify.py --quality           print the water-quality notices in English, Hindi and Marathi (nothing is sent)
 """
 import json
 import os
@@ -220,7 +221,7 @@ def _send(req, retries=2):
 def _work():
     while True:
         a = _q.get()
-        for tries in requests(a):
+        for tries in (quality_requests(*a["_notice"]) if "_notice" in a else requests(a)):
             log = deliver(tries)
             if not log[-1][1]:
                 print("notify failed:", log, flush=True)
@@ -241,6 +242,100 @@ def alert(a):
     return True
 
 
+# ---- water-quality notices for the community ------------------------------------------------------------
+# Sent when the source-water check closes the V-Q valve ("notice") and when it reopens ("clear"). Plain words, no jargon:
+# what is wrong, what we did, what to do. One number per language in WHATSAPP_TO (e.g. 91...:en,91...:mr,91...:hi).
+QBODY = {
+    "notice": {
+        "en": "💧 *AquaTwin water notice*\n\n*Please do not drink the tap water for now.*\n*Why:* {{1}}.\n"
+              "*What we did:* We stopped the incoming water, so no new water is going to the buildings.\n"
+              "*What you should do:* Use bottled or stored clean water to drink. We will message you when the water is good again.\n\n"
+              "Checked at {{2}}.",
+        "hi": "💧 *AquaTwin पानी की सूचना*\n\n*कृपया अभी नल का पानी न पिएँ।*\n*कारण:* {{1}}।\n"
+              "*हमने क्या किया:* आने वाला पानी रोक दिया गया है, इसलिए इमारतों में नया पानी नहीं जा रहा।\n"
+              "*आप क्या करें:* पीने के लिए बोतल का या पहले से रखा साफ़ पानी इस्तेमाल करें। पानी फिर ठीक होने पर हम आपको संदेश भेजेंगे।\n\n"
+              "{{2}} बजे जाँच हुई।",
+        "mr": "💧 *AquaTwin पाण्याची सूचना*\n\n*कृपया सध्या नळाचे पाणी पिऊ नका.*\n*कारण:* {{1}}.\n"
+              "*आम्ही काय केले:* येणारे पाणी थांबवले आहे, त्यामुळे इमारतींमध्ये नवीन पाणी जात नाही.\n"
+              "*तुम्ही काय करावे:* पिण्यासाठी बाटलीतले किंवा साठवलेले स्वच्छ पाणी वापरा. पाणी पुन्हा चांगले झाले की आम्ही संदेश पाठवू.\n\n"
+              "{{2}} वाजता तपासणी झाली.",
+    },
+    "clear": {
+        "en": "✅ *AquaTwin water notice*\n\n*The water is good again.*\nIt passed the quality check and the supply to the buildings has started again.\n\nChecked at {{1}}.",
+        "hi": "✅ *AquaTwin पानी की सूचना*\n\n*पानी फिर से ठीक है।*\nपानी गुणवत्ता जाँच में पास हो गया है और इमारतों को सप्लाई दोबारा शुरू हो गई है।\n\n{{1}} बजे जाँच हुई।",
+        "mr": "✅ *AquaTwin पाण्याची सूचना*\n\n*पाणी पुन्हा चांगले आहे.*\nपाणी गुणवत्ता तपासणीत पास झाले असून इमारतींना पाणीपुरवठा पुन्हा सुरू झाला आहे.\n\n{{1}} वाजता तपासणी झाली.",
+    },
+}
+QTEMPLATE = {"notice": ("WHATSAPP_NOTICE_TEMPLATE", "aquatwin_water_notice"), "clear": ("WHATSAPP_CLEAR_TEMPLATE", "aquatwin_water_clear")}
+QREASON = {
+    "muddy": {"en": "the incoming water is muddy (too cloudy)", "hi": "आने वाला पानी गदला है (बहुत धुंधला)", "mr": "येणारे पाणी गढूळ आहे"},
+    "salts": {"en": "the incoming water has too many dissolved salts", "hi": "आने वाले पानी में घुले नमक बहुत ज़्यादा हैं", "mr": "येणाऱ्या पाण्यात विरघळलेले क्षार खूप जास्त आहेत"},
+    "nodata": {"en": "the water sensor is not giving a reading", "hi": "पानी जाँचने वाला सेंसर रीडिंग नहीं दे रहा", "mr": "पाणी तपासणारा सेन्सर रीडिंग देत नाही"},
+}
+_AND = {"en": " and ", "hi": " और ", "mr": " आणि "}
+
+
+def quality_reason(snap, lang):
+    """The failed checks of a water-quality snapshot, in simple words in `lang`."""
+    r, lim = snap.get("reading", {}), snap.get("limits", {})
+    keys = []
+    if r.get("turbidity_ntu") is None:
+        keys.append("nodata")
+    elif r["turbidity_ntu"] > lim.get("turbidity_ntu", 5):
+        keys.append("muddy")
+    if r.get("tds_ppm", 0) > lim.get("tds_ppm", 500):
+        keys.append("salts")
+    return _AND[lang].join(QREASON[k][lang] for k in keys) or QREASON["muddy"][lang]
+
+
+def quality_fields(kind, snap, ts, lang):
+    when = ts[11:16]
+    return [quality_reason(snap, lang), when] if kind == "notice" else [when]
+
+
+def quality_text(kind, snap, ts, lang="en"):
+    vals = quality_fields(kind, snap, ts, lang)
+    return re.sub(r"\{\{(\d)\}\}", lambda m: vals[int(m.group(1)) - 1], QBODY[kind][lang])
+
+
+def quality_requests(kind, snap, ts, langs=None):
+    """Like requests(), for a water-quality notice: each recipient gets it in their own language."""
+    e = os.environ.get
+    out = []
+    if e("WHATSAPP_TOKEN") and e("WHATSAPP_PHONE_NUMBER_ID"):
+        url = f"{API}/{e('WHATSAPP_API_VERSION', 'v26.0')}/{e('WHATSAPP_PHONE_NUMBER_ID')}/messages"
+        hdr = {"Authorization": f"Bearer {e('WHATSAPP_TOKEN')}", "Content-Type": "application/json"}
+        key, default = QTEMPLATE[kind]
+        for to, lang in recipients():
+            for lg in langs or [lang]:
+                tpl = dict(name=e(key, default), language=dict(code=lg), components=[dict(
+                    type="body", parameters=[dict(type="text", text=v) for v in quality_fields(kind, snap, ts, lg)])])
+                out.append([
+                    urllib.request.Request(url, headers=hdr, data=json.dumps(
+                        dict(messaging_product="whatsapp", to=to, type="template", template=tpl)).encode()),
+                    urllib.request.Request(url, headers=hdr, data=json.dumps(
+                        dict(messaging_product="whatsapp", to=to, type="text", text=dict(body=quality_text(kind, snap, ts, lg)))).encode())])
+    if e("TELEGRAM_BOT_TOKEN") and e("TELEGRAM_CHAT_ID"):
+        out.append([urllib.request.Request(
+            f"https://api.telegram.org/bot{e('TELEGRAM_BOT_TOKEN')}/sendMessage",
+            data=json.dumps(dict(chat_id=e("TELEGRAM_CHAT_ID"), text=quality_text(kind, snap, ts, "en"))).encode(),
+            headers={"Content-Type": "application/json"})])
+    return out
+
+
+def quality_notice(kind, snap, ts):
+    """kind: 'notice' (V-Q closed, water not good) or 'clear' (reopened). Queues it for everyone; returns the English text."""
+    global _worker
+    msg = quality_text(kind, snap, ts, "en")
+    sent.append(msg)
+    if channels():
+        if _worker is None:
+            _worker = threading.Thread(target=_work, daemon=True)
+            _worker.start()
+        _q.put(dict(_notice=(kind, snap, ts)))
+    return msg
+
+
 # ---- template management (run by hand) ----------------------------------------------------------------
 def _waba(path, body=None):
     e = os.environ
@@ -255,11 +350,19 @@ SAMPLE = dict(type="burst", severity="critical", location="ZA", location_name="Z
               explanation="Zone A pipe: sudden loss of 500 L/min. Pipe burst.")
 
 
+QSAMPLE = dict(reading=dict(tds_ppm=245, turbidity_ntu=84.2), limits=dict(tds_ppm=500, turbidity_ntu=5))
+
+
 def create_templates(name):
     for lang in LANGS:
         body = dict(name=name, language=lang, category="UTILITY", components=[dict(
             type="BODY", text=BODY[lang], example=dict(body_text=[fields(SAMPLE, lang)]))])
         print(lang, *_waba("message_templates", body))
+    for kind, (key, default) in QTEMPLATE.items():     # the two water-quality notices
+        for lang in LANGS:
+            body = dict(name=os.environ.get(key, default), language=lang, category="UTILITY", components=[dict(
+                type="BODY", text=QBODY[kind][lang], example=dict(body_text=[quality_fields(kind, QSAMPLE, "2026-12-19T10:05:00", lang)]))])
+            print(kind, lang, *_waba("message_templates", body))
 
 
 if __name__ == "__main__":
@@ -267,9 +370,14 @@ if __name__ == "__main__":
 
     import db  # noqa: F401  (loads .env)
     sys.stdout.reconfigure(encoding="utf-8")
-    if not channels():
+    if not channels() and "--quality" not in sys.argv:
         raise SystemExit("No channel configured: set WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_TO in .env")
     name = os.environ.get("WHATSAPP_TEMPLATE")
+    if "--quality" in sys.argv:
+        for kind in QBODY:
+            for lang in LANGS:
+                print(f"--- {kind} / {lang}\n{quality_text(kind, QSAMPLE, '2026-12-19T10:05:00', lang)}\n")
+        raise SystemExit
     if "--create-templates" in sys.argv:
         create_templates(name or "aquatwin_alert")
         raise SystemExit

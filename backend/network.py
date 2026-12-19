@@ -11,7 +11,9 @@ HISTORY_TICKS = HISTORY_DAYS * 24 * 60 // DT_MIN
 P_SOURCE = 3.0                               # bar at the pump
 K_TRUNK, K_ZONE, K_SERVICE = 2.5e-6, 6e-6, 2e-5   # pressure drop = k * Q^2, bar per (L/min)^2
 FILL_FACTOR = 3.0                            # tank inlet rate = 3x the building's mean demand
-TANK_HOURS = 12                              # tank holds 12 h of mean demand
+import os as _os
+# A timed pump (PUMP_SCHEDULE on, the live app's default) only supplies 4.5 h a day, so the tanks must hold a day's worth of the heavy daytime use.
+TANK_HOURS = 32 if _os.environ.get("PUMP_SCHEDULE", "0") != "0" else 12   # tank holds this many hours of mean demand
 FLOAT_CLOSE, FLOAT_OPEN = 95.0, 70.0         # float valve hysteresis, % level. Was 95/80 (tanks barely moved). Lower bands cost detection and break the fair-supply check; 70 keeps both
 
 # Hourly demand shape (00:00..23:00). Normalised to mean 1 below, so only the shape matters.

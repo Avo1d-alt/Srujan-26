@@ -129,7 +129,7 @@ export function Pour({ at, surfaceY: surfaceIn, on, color, foam }: { at: V3; sur
 
 // ---- wires: laid flat on the board in right-angle runs, bundled side by side -----------------------------------------
 export type P2 = [number, number]
-export type Wire = { id: string; parts?: string[]; label?: string; color: string; pts: V3[]; dir?: 1 | -1 }
+export type Wire = { id: string; parts?: string[]; label?: string; color: string; pts: V3[]; dir?: 1 | -1; r?: number }
 
 /** Shifts a right-angle polyline sideways by d (to the left of the direction of travel), mitring the corners. */
 export function offsetPoly(pts: P2[], d: number): P2[] {
@@ -160,7 +160,7 @@ export function bundle(id: string, pts: P2[], h0: number | null, h1: number | nu
 /** One cable: a thin tube with rounded corners and a signal dot running along it. */
 function Cable({ w, labelOn }: { w: Wire; labelOn: boolean }) {
   const curve = useMemo(() => bend(w.pts, 0.22), [w.pts])
-  const geo = useMemo(() => new THREE.TubeGeometry(curve, Math.max(24, Math.round(curve.getLength() * 6)), 0.035, 6, false), [curve])
+  const geo = useMemo(() => new THREE.TubeGeometry(curve, Math.max(24, Math.round(curve.getLength() * 6)), w.r ?? 0.035, 6, false), [curve])
   useEffect(() => () => geo.dispose(), [geo])
   const dots = useRef<THREE.InstancedMesh>(null!)
   const t = useRef(Math.random())
@@ -177,7 +177,7 @@ function Cable({ w, labelOn }: { w: Wire; labelOn: boolean }) {
   const mid = curve.getPointAt(0.5)
   return <group>
     <mesh geometry={geo}><meshStandardMaterial color={w.color} roughness={0.55} /></mesh>
-    <instancedMesh ref={dots} args={[undefined, undefined, N]} frustumCulled={false}><sphereGeometry args={[0.06, 8, 8]} /><meshBasicMaterial color="#f2fff6" toneMapped={false} /></instancedMesh>
+    <instancedMesh ref={dots} args={[undefined, undefined, N]} frustumCulled={false}><sphereGeometry args={[(w.r ?? 0.035) * 1.7, 8, 8]} /><meshBasicMaterial color="#f2fff6" toneMapped={false} /></instancedMesh>
     {labelOn && w.label && <Html position={[mid.x, mid.y + 0.5, mid.z]} center zIndexRange={[10, 0]}><div className="wtag" style={{ borderColor: w.color }}>{w.label}</div></Html>}
   </group>
 }

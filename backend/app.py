@@ -19,6 +19,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+os.environ.setdefault("PUMP_SCHEDULE", "1")   # the live app runs the timed pump; network.py reads this to size the tanks (before anything imports it)
 import db
 import network as N
 import notify
@@ -125,6 +126,7 @@ class Twin:
         self.sim, self.brain, self.ins, self.recent = copy.deepcopy(self.warm)
         self.quality = QualityStation()
         self.sim.quality_open = True
+        self.community_notice, self._qvalve = None, "OPEN"
         self.sim.schedule = os.environ.get("PUMP_SCHEDULE", "1") != "0"   # live run: the pump only supplies in the timed windows (PUMP_SCHEDULE=0 turns the timetable off)
         self.sim.set_pump(self.sim.pump_enabled)
         self.speed, self.paused = 2.0, False     # ticks per real second: one tick is 5 simulated minutes, so 2 = a day in 2.4 minutes (12 was an hour per second, too fast to read)
@@ -174,10 +176,21 @@ class Twin:
         # Old balance windows must not carry a repaired fault into a new alert.
         self.brain._forget_recent()
 
+    def notify_community(self, ts):
+        """The source-water check shut (or reopened) the V-Q valve: tell the community, in each person's language."""
+        snap = self.quality.snapshot()
+        if snap["valve"] == self._qvalve:
+            return
+        self._qvalve = snap["valve"]
+        kind = "notice" if snap["valve"] == "CLOSED" else "clear"
+        text = notify.quality_notice(kind, snap, ts)
+        self.community_notice = dict(kind=kind, ts=ts, text=text)
+
     # ---- ticking ---------------------------------------------------------
     def tick(self):
         self.quality.step(iso(self.sim.t))
         self.sim.quality_open = self.quality.valve == "OPEN"
+        self.notify_community(iso(self.sim.t))
         expired = [f for f in self.sim.active if f['end'] and self.sim.t >= f['end']]
         for f in expired:
             self.sim.clear(f['id'])
@@ -215,7 +228,7 @@ class Twin:
         return dict(sim_time=iso(ts), speed=self.speed, paused=self.paused, readings=r,
                     physical_readings={**self.sim.truth.get("true", {}),
                                        **{"B" + i: flow for i, flow in self.sim.truth.get("inflow", {}).items()}},
-                    inlets=self.inlet_states(), valves=dict(self.sim.valves), pump="ON" if self.sim.pump_on else "OFF", pump_plan=self.pump_plan(ts),
+                    inlets=self.inlet_states(), valves=dict(self.sim.valves), pump="ON" if self.sim.pump_on else "OFF", pump_plan=self.pump_plan(ts), community_notice=self.community_notice,
                     new_alerts=[public(a) for a in new], new_actions=[action_json(a) for a in acts],
                     open_alerts=[public(a) for a in self.brain.open.values()],
                     quality={k: v for k, v in self.quality.snapshot().items() if k != "history"}, faults=[fault_json(f) for f in self.sim.active], totals=self.totals(), supply=self.supply())
@@ -713,6 +726,7 @@ async def quality_control(req: QualityReq):
     except ValueError as e:
         raise HTTPException(400, str(e))
     twin.sim.quality_open = twin.quality.valve == "OPEN"
+    twin.notify_community(iso(twin.sim.t))
     # Controls work while paused; readings retain their sample timestamps.
     twin.last = {**twin.last, "quality": {k: v for k, v in out.items() if k != "history"}}
     twin.writer.q.put(("quality", [(iso(twin.sim.t), out)]))

@@ -6,9 +6,12 @@ import { Html, RoundedBox, useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { COLORS, Y as Y_PIPE, alertMap, along, layout, pathLength, type Node, type Pipe, type V3 } from './layout'
-import { live, pumpPlanText, type Building, type Network } from './live'
+import { COLORS, QS, Y as Y_PIPE, alertMap, along, layout, pathLength, type Node, type Pipe, type V3 } from './layout'
+import { live, pumpPlanText, useLive, type Building, type Network } from './live'
 import { shared } from './daytime'
+import { Solenoid, WaterTank } from './QualityScene'
+import { Pour, Wires, bundle, sampleLook, ANA, SIG, V12, GND, P5, PG, type Wire } from './HwKit'
+import type { QualityState } from './qualityTypes'
 
 const val = (id?: string) => (id ? live.msg?.physical_readings?.[id] ?? live.msg?.readings[id] ?? 0 : 0) || 0
 const alerts = () => alertMap(live.msg?.open_alerts ?? [])
@@ -38,7 +41,8 @@ const length3 = (path: V3[]) => path.slice(1).reduce((s, p, i) => s + Math.hypot
 // How far (0..1) the water has travelled along each pipe, and the level each building tank shows. Pipes start empty:
 // the water front leaves the pump at the real flow velocity, fills the trunk, then each zone header, then each building
 // branch, and a tank only starts filling once the water reaches its inlet. Shut valves or a stopped pump drain a pipe.
-const FILL: Record<string, number> = {}
+const FILL: Record<string, number> = {}           // where the head of the water has got to along each pipe (0..1)
+const TAIL: Record<string, number> = {}           // where its tail is: when the supply stops the water that is left runs on, forward only
 const SHOWN: Record<string, number> = {}
 const TANK_ON = new Set<string>()
 let lastSim = 0
@@ -47,7 +51,7 @@ let lastSim = 0
 function Commissioning() {
   useFrame(() => {
     const t = live.msg ? Date.parse(live.msg.sim_time) : 0
-    if (lastSim && t && t < lastSim - 60000) { for (const k in FILL) delete FILL[k]; for (const k in SHOWN) delete SHOWN[k]; TANK_ON.clear() }
+    if (lastSim && t && t < lastSim - 60000) { for (const k in FILL) delete FILL[k]; for (const k in TAIL) delete TAIL[k]; for (const k in SHOWN) delete SHOWN[k]; TANK_ON.clear() }
     if (t) lastSim = t
   })
   return null
@@ -78,7 +82,7 @@ const VIS_SPEED = 10      // scene units advected per (m/s) of real water veloci
 /** Transparent inspection pipes: a continuous water body whose texture is advected at the real
  * velocity (Q / A), with a laminar or turbulent look from the Reynolds number. Flow stops with the live meter/clock. */
 function PipeRun({ pipe, all, feed, supports = true }: { pipe: Pipe; all: Pipe[]; feed?: { id: string; frac: number }; supports?: boolean }) {
-  const parent = useMemo(() => feed ?? feeder(pipe, all), [pipe, all, feed])
+  const parent = useMemo(() => feed ?? (pipe.id === 'T1' ? { id: 'T0', frac: 1 } : feeder(pipe, all)), [pipe, all, feed])
   const radius = pipe.id === 'T1' ? .52 : pipe.id.startsWith('Z') ? .43 : .33
   const len = length3(pipe.path)
   const segs = Math.min(700, Math.max(64, Math.round(len * 3)))        // enough rings that every bend is smooth
@@ -128,16 +132,27 @@ function PipeRun({ pipe, all, feed, supports = true }: { pipe: Pipe; all: Pipe[]
     uniforms.turb.value = Math.min(1, Math.max(0, (Re - 2300) / 1700))
     if (live.msg) {
       const open = !pipe.valve || live.msg.valves[pipe.valve] !== 'CLOSED'
-      const supplied = open && live.msg.pump !== 'OFF'
+      // water reaches the pipes only while the pump runs AND the source water has passed the quality check (V-Q open)
+      const supplied = open && live.msg.pump !== 'OFF' && live.msg.quality?.valve !== 'CLOSED'
       const reached = !parent || (FILL[parent.id] ?? 0) >= parent.frac - 0.002     // the water has got as far as this pipe's junction
       const front = (Math.max(18, U * VIS_SPEED * 5) * Math.min(dt, .4)) / len        // scene units per second, as a fraction of the pipe
-      let f = FILL[pipe.id] ?? 0
-      if (!supplied) f -= front
-      else if (reached) f += front
-      FILL[pipe.id] = f = Math.min(1, Math.max(0, f))
+      let f = FILL[pipe.id] ?? 0, tl = TAIL[pipe.id] ?? 0
+      if (supplied) {
+        tl = 0                                                  // fresh water enters at the pump end
+        if (reached) f = Math.min(1, f + front)
+      } else if (f > 0) {
+        // Cut off: nothing flows back to the pump. What is in the pipe keeps moving forward and leaves at the far end,
+        // the tail following the head, and a downstream pipe only starts emptying once the one before it has emptied past its junction.
+        const upstreamGone = !parent || (TAIL[parent.id] ?? 0) >= parent.frac - 0.002 || (FILL[parent.id] ?? 0) <= 0.001
+        f = Math.min(1, f + front)
+        if (upstreamGone) tl = Math.min(1, tl + front)
+        if (tl >= f - 0.001 && f >= 1) { f = 0; tl = 0 }
+      }
+      FILL[pipe.id] = f; TAIL[pipe.id] = tl
       uniforms.fillAmt.value = f
-      // only the filled stretch of the pipe is drawn: clip the water tube to the first f of its length
-      geometry.water.setDrawRange(0, Math.round(f * segs) * RADIAL() * 6)
+      // only the stretch between the tail and the head is drawn
+      const a = Math.floor(tl * segs), b2 = Math.round(f * segs)
+      geometry.water.setDrawRange(a * RADIAL() * 6, Math.max(0, b2 - a) * RADIAL() * 6)
     }
     uniforms.time.value += Math.min(dt, .1)
     if (flowing) uniforms.travel.value += Math.sign(val(pipe.flow)) * U * VIS_SPEED * Math.min(dt, .1)
@@ -406,8 +421,8 @@ function TankInlet({ b, h, sgn }: { b: Building; h: number; sgn: number }) {
   const st = useMemo(() => ({ pos: new Float32Array(N * 3), vel: new Float32Array(N * 3), alive: new Uint8Array(N), ring: [0, .5] }), [N])
   useFrame((_, dt) => {
     const d = Math.min(dt, .05)
-    const flowing = (FILL[riser.id] ?? 0) >= .98 && val('B' + b.id) > .5 && !live.msg?.paused && live.msg?.pump !== 'OFF'
-      && (!b.valve || live.msg?.valves[b.valve] !== 'CLOSED')
+    // pours while there is water in the riser: also after the supply stops, until what is left has run into the tank
+    const flowing = (FILL[riser.id] ?? 0) - (TAIL[riser.id] ?? 0) > .04 && !live.msg?.paused
     const lvl = SHOWN[b.id] ?? 0
     const sy = h + .3 + 2.2 * lvl
     const power = THREE.MathUtils.clamp(val('B' + b.id) / 60, .25, 1)
@@ -681,6 +696,53 @@ function SensorBox({ node, onOpen }: { node: Node; onOpen: (n: Node) => void }) 
       {/* always mounted, shown on hover: mounting/unmounting drei Html on every hover makes React warn */}
       <Html position={[0, 1.8, 0]} center distanceFactor={40} zIndexRange={[10, 0]}>
         <div className={`tag ${hover ? '' : 'hidden'}`}><b>{node.label}</b><span>{val(node.flow).toFixed(1)} L/min · {val(node.pressure).toFixed(2)} bar</span><em>click to open the hardware</em></div>
+      </Html>
+    </group>
+  )
+}
+
+/** The water-quality station on the trunk line: the pump's water is poured into a sampling glass where the TDS, turbidity and
+ *  temperature probes test it, and only if it passes does the V-Q valve let it on through T1 to the campus. If it fails the valve
+ *  shuts, T1 runs dry and the community is sent a message. Click it to open the lab. */
+function QualityStation({ onOpen }: { onOpen?: () => void }) {
+  const m = useLive(500)
+  const q = m?.quality as QualityState | undefined
+  const [hover, setHover] = useState(false)
+  const led = useRef<THREE.MeshStandardMaterial>(null!)
+  const look = sampleLook(q)
+  const closed = q?.valve === 'CLOSED'
+  useFrame(() => { if (led.current) { led.current.color.set(closed ? COLORS.alert : COLORS.ok); led.current.emissive.set(closed ? COLORS.alert : COLORS.ok) } })
+  const S = QS.scale
+  const spoutLocal: V3 = [0, 2.75, -0.85]
+  const cx = QS.x, cz = QS.z
+  const wires = useMemo<Wire[]>(() => {
+    const w = (r: number, ws: Wire[]) => ws.map((x) => ({ ...x, r }))
+    return [
+      ...w(0.07, bundle('qs-probes', [[cx - 0.6, cz - 6.3], [cx - 0.6, cz - 2.3]], 1.4, 0.7, 1, [{ k: 'tds', label: 'TDS · GPIO34', color: ANA }, { k: 'ntu', label: 'turbidity · GPIO35', color: ANA }, { k: 'temp', label: 'DS18B20 · GPIO4', color: SIG }, P5, PG], ['qs'])),
+      ...w(0.07, bundle('qs-valve', [[cx + 2.6, cz - 6.3], [cx + 2.6, cz - 5.2], [QS.valveX + 0.4, cz - 5.2], [QS.valveX + 0.4, cz - 1.2]], 1.4, 1.6, 2, [{ k: 'relay', label: 'GPIO25 → relay → V-Q valve', color: V12 }, { k: 'gnd', color: GND }], ['qs'])),
+    ]
+  }, [cx, cz])
+  return (
+    <group onClick={(e) => { e.stopPropagation(); onOpen?.() }} onPointerOver={(e) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer' }}
+      onPointerOut={() => { setHover(false); document.body.style.cursor = '' }}>
+      {/* concrete plinth */}
+      <mesh position={[cx - 1, 0.12, cz - 2.2]} receiveShadow castShadow><boxGeometry args={[15, 0.24, 11.5]} /><meshStandardMaterial color="#aeb7bb" roughness={0.95} /></mesh>
+      <mesh position={[cx - 1, 0.26, cz + 3.55]}><boxGeometry args={[15, 0.06, 0.25]} /><meshStandardMaterial color="#d6a826" /></mesh>
+      {/* sampling glass with its probes */}
+      {q && <group position={[cx, 0.24, cz]} scale={S}><WaterTank q={q} running /><Pour at={spoutLocal} surfaceY={1.72} color={() => look.water} foam={() => look.foam}
+        on={() => (FILL.T0 ?? 0) - (TAIL.T0 ?? 0) > 0.04 && !live.msg?.paused} /></group>}
+      {/* V-Q valve in the line leaving the glass */}
+      <group position={[QS.valveX, Y_PIPE - 0.4, cz]} scale={1.1}><Solenoid closed={closed} running /></group>
+      {/* controller cabinet with the ESP32 */}
+      <mesh position={[cx - 0.6, 1.1, cz - 7.2]} castShadow><boxGeometry args={[3.4, 2.2, 1.6]} /><meshStandardMaterial color="#d3d9dc" roughness={0.6} /></mesh>
+      <mesh position={[cx - 0.6, 2.28, cz - 7.2]}><boxGeometry args={[3.6, 0.12, 1.8]} /><meshStandardMaterial color="#8d999f" /></mesh>
+      <mesh position={[cx + 0.6, 1.5, cz - 6.38]}><sphereGeometry args={[0.14, 12, 10]} /><meshStandardMaterial ref={led} color={COLORS.ok} emissive={COLORS.ok} emissiveIntensity={1.6} toneMapped={false} /></mesh>
+      <mesh position={[cx - 1.8, 3.3, cz - 7.2]}><cylinderGeometry args={[0.05, 0.05, 2.2, 6]} /><meshStandardMaterial color="#444" /></mesh>
+      <Wires wires={wires} sel={hover ? 'qs' : null} />
+      <Html position={[cx - 0.6, 6.9, cz - 3.6]} center distanceFactor={60} zIndexRange={[10, 0]}>
+        <div className="tag qs-tag"><b>Water quality check</b>
+          <span>{q ? `${q.reading.tds_ppm} ppm · ${q.reading.turbidity_ntu ?? '—'} NTU · ${look.name.toLowerCase()}` : '…'}</span>
+          <em>{closed ? 'Not good: supply stopped, community told' : 'Good: supply goes on to the campus'}</em></div>
       </Html>
     </group>
   )
@@ -1122,7 +1184,7 @@ function Hubs({ pipes }: { pipes: Pipe[] }) {
   ))}</>
 }
 
-export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node) => void }) {
+export function Campus({ net, onOpenNode, onOpenQuality }: { net: Network; onOpenNode: (n: Node) => void; onOpenQuality?: () => void }) {
   const lay = useMemo(() => layout(net), [net])
   return (
     <group>
@@ -1137,6 +1199,7 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
       {lay.nodes.map((n) => <SensorBox key={n.id} node={n} onOpen={onOpenNode} />)}
       <Suspense fallback={null}>{net.buildings.map((b) => <BuildingBlock key={b.id} b={b} />)}</Suspense>
       <Pump at={lay.pump} />
+      <Suspense fallback={null}><QualityStation onOpen={onOpenQuality} /></Suspense>
       <Scenery />
       {!lowGpu && <CityLife />}
       {!lowGpu && <OuterCity />}
