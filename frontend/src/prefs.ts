@@ -27,7 +27,7 @@ export type Palette = (typeof PALETTES)['dark']
 const read = <T extends string>(k: string, ok: readonly T[], d: T): T => {
   try { const v = localStorage.getItem(k) as T | null; return v && ok.includes(v) ? v : d } catch { return d }
 }
-const state = { theme: read<Theme>('aq.theme', ['dark', 'light'], 'dark'), lang: read<Lang>('aq.lang', ['en', 'hi', 'mr'], 'en') }
+const state = { theme: read<Theme>('aq.theme', ['dark', 'light'], 'light'), lang: read<Lang>('aq.lang', ['en', 'hi', 'mr'], 'en') }
 const subs = new Set<() => void>()
 const apply = () => { document.documentElement.dataset.theme = state.theme; document.documentElement.lang = state.lang }
 apply()

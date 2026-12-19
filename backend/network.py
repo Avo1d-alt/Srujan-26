@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 SEED = 42
 DT_MIN = 5                                   # one tick = 5 simulated minutes
 START = datetime(2026, 11, 18)               # history start
-HISTORY_DAYS = 30
+HISTORY_DAYS = 120
 LIVE_START = START + timedelta(days=HISTORY_DAYS)
 HISTORY_TICKS = HISTORY_DAYS * 24 * 60 // DT_MIN
 
