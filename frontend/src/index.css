@@ -686,3 +686,12 @@ button:focus-visible, select:focus-visible, input:focus-visible, [role='button']
 .ml-error p { overflow-wrap: anywhere; }
 .ml-fc .phead { flex-wrap: wrap; gap: 10px; }
 @media(max-width:760px) { .ml-days { flex-wrap: wrap; }.ml-day { min-width: 65px; } }
+
+/* combined circuit: wire and water-path labels, and the water-sample picker */
+.wtag { background: rgba(18,20,24,.9); color: #ECEEF1; border: 1px solid; border-left-width: 4px; border-radius: 5px; padding: 1px 6px; font-size: 10px; white-space: nowrap; pointer-events: none; font-variant-numeric: tabular-nums; }
+.combined-sample { position: absolute; left: 18px; top: 14px; width: 270px; background: var(--hud); backdrop-filter: blur(14px); border: 1px solid var(--border-2); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); color: var(--text); font-size: 12px; }
+.combined-sample select { width: 100%; margin: 8px 0 10px; }
+.combined-sample ol { margin: 0; padding-left: 18px; color: var(--text-2); line-height: 1.55; }
+.combined-sample li.good { color: var(--ok); } .combined-sample li.bad { color: var(--bad); }
+.combined-sample small { display: block; margin-top: 8px; color: var(--muted); line-height: 1.4; }
+.combined-sample button { margin-top: 10px; width: 100%; }

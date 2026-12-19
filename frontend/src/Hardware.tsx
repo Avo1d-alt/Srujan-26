@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { SceneBoundary } from './SceneBoundary'
 import { Box, Cylinder, Model, Solenoid } from './QualityScene'
 import { COLORS, type Node, type V3 } from './layout'
-import { live, useLive } from './live'
+import { live, post, useLive } from './live'
 import { DEVICE_INFO } from './qualityTypes'
 
 export const val = (id?: string) => (id ? live.msg?.readings[id] ?? 0 : 0) || 0
@@ -26,7 +26,7 @@ function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => 
 }
 
 // ---- selection state shared between the 3D scene and the 2D panel (hover, click-to-focus, tour, exploded view)
-const hw = { sel: null as string | null, hover: null as string | null }
+const hw = { sel: null as string | null, hover: null as string | null, labels: false }
 let snap = { ...hw }
 const subs = new Set<() => void>()
 export function setHw(p: Partial<typeof hw>) { Object.assign(hw, p); snap = { ...hw }; subs.forEach((f) => f()) }
@@ -520,6 +520,22 @@ export function HardwareOverlay({ node, combined = false }: { node: Node; combin
   return (
     <div className="hw2">
       {drawer === 'circuit' && <CircuitModal onClose={() => setDrawer(null)} />}
+      {combined && m?.quality && (
+        <aside className="combined-sample" aria-label="Water sample">
+          <span className="lab-inspector-label">WATER SAMPLE</span>
+          <select aria-label="Water sample" value={m.quality.preset} onChange={(e) => post('/api/quality', { operation: 'preset', value: e.target.value })}>
+            {[['clear', 'Clear water'], ['muddy', 'Muddy water'], ['salty', 'Salty water'], ['warm', 'Warm water'], ['sensor_dropout', 'Sensor dropout']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <ol>
+            <li>Water comes in along the pipe</li>
+            <li>It pours into the glass and the probes test it</li>
+            <li className={m.quality.valve === 'CLOSED' ? 'bad' : 'good'}>{m.quality.valve === 'CLOSED' ? 'Not good: the V-Q valve shuts' : 'Good: the V-Q valve lets it through'}</li>
+            <li>Good water flows on to the campus tanks</li>
+          </ol>
+          <small>{m.quality.reason}</small>
+          {m.quality.valve === 'CLOSED' && <button disabled={!m.quality.can_acknowledge} onClick={() => post('/api/quality', { operation: 'acknowledge' })} title="Needs three good samples in a row">Acknowledge &amp; reopen V-Q</button>}
+        </aside>
+      )}
       {hover && <div className="hw-hover">{hover.title}<span>Click to inspect</span></div>}
       {p && (
         <aside className="lab-inspector" aria-label="Component inspector">
@@ -532,6 +548,7 @@ export function HardwareOverlay({ node, combined = false }: { node: Node; combin
         </aside>
       )}
       <div className="hw-tools lab-tools">
+        {combined && <button className={hs.labels ? 'on' : ''} onClick={() => setHw({ labels: !hs.labels })}>Wire labels</button>}
         <button className={drawer === 'packet' ? 'on' : ''} onClick={() => toggle('packet')}>Packet</button>
         <button className={drawer === 'wiring' ? 'on' : ''} onClick={() => toggle('wiring')}>Wiring</button>
         <button onClick={() => toggle('circuit')}>Circuit</button>
