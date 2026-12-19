@@ -19,7 +19,7 @@ export const PALETTES = {
     water: '#0A6CDB', waterFill: 'rgba(10,108,219,.10)', tankLine: '#6B7280', tankFill: 'rgba(107,114,128,.08)',
     band: 'rgba(10,108,219,.10)', ok: '#0F8A55', warn: '#B26B00', bad: '#D03A3A', dim: '#C9CED6',
     pipe: '#C9CED6', node: '#FFFFFF', nodeLine: '#D5D9DF',
-    series: ['#0A6CDB', '#7FB4F0', '#C98A00', '#0F8A55', '#7C5CD6', '#8A93A0'],
+    series: ['#4d9eae', '#7fbfb2', '#7f9dc3', '#aaa2c8', '#c8b184', '#a6b4c1'],
   },
 }
 export type Palette = (typeof PALETTES)['dark']
