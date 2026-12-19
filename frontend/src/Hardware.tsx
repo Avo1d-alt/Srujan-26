@@ -10,11 +10,19 @@ import { SceneBoundary } from './SceneBoundary'
 import { Box, Cylinder, Model, Solenoid } from './QualityScene'
 import { COLORS, type Node, type V3 } from './layout'
 import { live, post, useLive } from './live'
-import { hw, setHw, useHw, Wires, bundle, WaterPipe, P5, PG, SIG, ANA, I2C, V12, V5, GND, PROBE, type Wire } from './HwKit'
+import { hw, setHw, useHw, Wires, bundle, WaterPipe, Pour, hwSim, stepSim, HW_LOW, HW_HIGH, P5, PG, SIG, ANA, I2C, V12, V5, GND, PROBE, type Wire } from './HwKit'
 export { setHw, useHw }
 import { DEVICE_INFO } from './qualityTypes'
 
-export const val = (id?: string) => (id ? live.msg?.readings[id] ?? 0 : 0) || 0
+export const val = (id?: string) => {
+  if (id && hwSim.active) {                                  // the node box runs its own float-control simulation
+    if (id === hwSim.ids.flow) return hwSim.flow
+    if (id === hwSim.ids.pressure) return hwSim.pressure
+    if (id === hwSim.ids.level) return hwSim.level
+  }
+  return (id ? live.msg?.readings[id] ?? 0 : 0) || 0
+}
+export const nodeClosed = (n: Node) => (hwSim.active ? !hwSim.open : n.valve ? live.msg?.valves[n.valve] === 'CLOSED' : live.msg?.pump === 'OFF')
 const PIPE_Z = -2.6
 const PIPE_Y = 0.6
 
@@ -49,11 +57,11 @@ const PARTS: PartInfo[] = [
   { id: 'valve', title: 'Water valve · solenoid', color: COLORS.power, at: [3, 0.8, -2.6],
     text: 'An electric tap. When the brain spots a burst it shuts this valve by itself, in seconds.',
     how: '12 V coil: powered = open, unpowered = closed (normally closed type). The relay switches the 12 V.', pin: 'via relay · GPIO 26',
-    live: (n) => (n.valve ? live.msg?.valves[n.valve] : live.msg?.pump) ?? '–' },
+    live: (n) => (hwSim.active ? (hwSim.open ? 'OPEN' : 'CLOSED') : (n.valve ? live.msg?.valves[n.valve] : live.msg?.pump) ?? '–') },
   { id: 'relay', title: 'Relay module', color: COLORS.i2c, at: [4.4, 0.3, 2.2],
     text: 'The ESP32 only makes 3.3 V, too weak for a valve. The relay is a switch the ESP32 flips to feed the valve 12 V.',
     how: 'GPIO 26 high → coil clicks → 12 V reaches the valve. LED: green = open, red = closed.', pin: 'IN GPIO 26',
-    live: (n) => ((n.valve ? live.msg?.valves[n.valve] : live.msg?.pump) === 'CLOSED' || live.msg?.pump === 'OFF' ? 'valve CLOSED' : 'valve OPEN') },
+    live: (n) => (nodeClosed(n) || (!hwSim.active && live.msg?.pump === 'OFF') ? 'valve CLOSED' : 'valve OPEN') },
   { id: 'level', title: 'Level sensor · JSN-SR04T', color: COLORS.i2c, at: [7, 1.5, 0.6], level: true,
     text: 'Sends a sound pulse down onto the water and times the echo. Longer echo = emptier tank.',
     how: 'Waterproof ultrasonic probe. distance = echo time × 343 m/s ÷ 2. ECHO is 5 V, so a divider drops it to 3.3 V.', pin: 'TRIG 5 · ECHO 18',
@@ -318,8 +326,8 @@ export function PressureSensor({ node }: { node: Node }) {
 
 /** H6 normally-closed 12 V solenoid valve (same model as the water-quality station). */
 export function Valve({ node }: { node: Node }) {
-  const m = useLive(400)
-  const closed = node.valve ? m?.valves[node.valve] === 'CLOSED' : m?.pump === 'OFF'
+  const m = useLive(150)
+  const closed = hwSim.active ? !hwSim.open : node.valve ? m?.valves[node.valve] === 'CLOSED' : m?.pump === 'OFF'
   return <group position={[3, 0.25, PIPE_Z]}><Solenoid closed={closed} running /></group>
 }
 
@@ -328,7 +336,7 @@ export function Valve({ node }: { node: Node }) {
 export function Relay({ node, at = [4.4, 0, 2.2], closedNow }: { node: Node; at?: V3; closedNow?: () => boolean }) {
   const relayLed = useRef<THREE.MeshStandardMaterial>(null!)
   useFrame(() => {
-    const closed = closedNow ? closedNow() : node.valve ? live.msg?.valves[node.valve] === 'CLOSED' : live.msg?.pump === 'OFF'
+    const closed = closedNow ? closedNow() : nodeClosed(node)
     relayLed.current.color.set(closed ? COLORS.alert : COLORS.ok)
     relayLed.current.emissive.set(closed ? COLORS.alert : COLORS.ok)
   })
@@ -379,8 +387,9 @@ export function Oled({ node, at = [-5, 0, 2.5], lines }: { node: Node; at?: V3; 
   const tex = useMemo(() => new THREE.CanvasTexture(cv), [cv])
   const seen = useRef(-1)
   useFrame(() => {
-    if (seen.current === live.tick) return
-    seen.current = live.tick
+    const stamp = hwSim.active ? Math.floor(performance.now() / 150) : live.tick
+    if (seen.current === stamp) return
+    seen.current = stamp
     const c = cv.getContext('2d')!
     c.fillStyle = '#102023'; c.fillRect(0, 0, 256, 162); c.fillStyle = '#a7dfc5'
     const rows = lines ? lines() : [`${node.flow}  ${val(node.flow).toFixed(1)} L/min`, `${val(node.pressure).toFixed(2)} bar`, node.level ? `Tank ${val(node.level).toFixed(0)}%` : (live.msg?.pump === 'ON' ? 'Pump ON' : 'Pump OFF')]
@@ -431,7 +440,6 @@ export function Current({ points, color, reverse = false, phase = 0 }: { points:
 const HOME: [number, number, number, number, number, number] = [6, 21, 17, 2.5, 0, 0.3]  // same as CAMERA.hardware in App.tsx
 const GRID = '#b7c5b6'
 
-const hwClosed = (n: Node) => (n.valve ? live.msg?.valves[n.valve] === 'CLOSED' : live.msg?.pump === 'OFF')
 
 /** Wires of the single-node box, laid flat in right-angle bundles: the same pin to pin routing as the combined circuit. */
 function nodeWires(hasLevel: boolean): Wire[] {
@@ -455,6 +463,14 @@ function nodeWires(hasLevel: boolean): Wire[] {
 
 export function Hardware({ node }: { node: Node }) {
   const wires = useMemo(() => nodeWires(!!node.level), [node.level])
+  useEffect(() => {
+    hwSim.ids = { flow: node.flow, pressure: node.pressure, level: node.level ?? '' }
+    return () => { hwSim.active = false }
+  }, [node])
+  useFrame(({ clock }, dt) => {
+    hwSim.active = hwSim.mode === 'sim' && !!node.level
+    if (hwSim.active && !live.msg?.paused) stepSim(Math.min(dt, 0.1), clock.elapsedTime)
+  })
   const controls = useThree((st) => st.controls) as CameraControls | null
   const s = useHw()
   useEffect(() => {                              // fly to the selected part, or home when nothing is selected (also on first open: the canvas mounts after the tab click)
@@ -478,8 +494,12 @@ export function Hardware({ node }: { node: Node }) {
       {node.level && <Part id="level"><LevelSensor node={node} /></Part>}
       <Part id="oled"><Oled node={node} at={[-1.5, 0, 4.6]} /></Part>
       {/* the water runs through the sensors and the valve, then into the tank whose level the ultrasonic sensor reads */}
-      <WaterPipe points={[[-9, PIPE_Y, PIPE_Z], [7, PIPE_Y, PIPE_Z], [7, PIPE_Y, -0.5]]} radius={0.3}
-        flowing={() => !hwClosed(node) && !live.msg?.paused} filled={() => !hwClosed(node)} color={() => '#58b6d0'} />
+      <WaterPipe points={[[-9, PIPE_Y, PIPE_Z], [1.3, PIPE_Y, PIPE_Z]]} radius={0.3}
+        flowing={() => !nodeClosed(node) && !live.msg?.paused} filled={() => true} color={() => '#58b6d0'} />
+      <WaterPipe points={[[4.7, PIPE_Y, PIPE_Z], [7, PIPE_Y, PIPE_Z], [7, 3.5, PIPE_Z], [7, 3.5, -0.35], [7, 3.05, -0.35]]} radius={0.3}
+        flowing={() => !nodeClosed(node) && !live.msg?.paused} filled={() => !nodeClosed(node)} color={() => '#58b6d0'} />
+      <Pour at={[7, 3.05, -0.35]} surfaceY={() => 0.1 + (2.6 * Math.max(0.03, val(node.level) / 100))} on={() => !nodeClosed(node) && !live.msg?.paused && val(node.level) < 99.5}
+        color={() => '#58b6d0'} foam={() => '#dff4fb'} />
       <group position={[10, 0, -1.5]}>
         <Box at={[0, 0.55, 0]} size={[2.4, 1.1, 1.5]} color="#3b4650" />
         <Box at={[0, 1.12, 0]} size={[2.2, 0.06, 1.3]} color="#59656f" />
@@ -522,6 +542,37 @@ function CircuitModal({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** Explains the float-control loop and shows where the tank is inside its band. */
+function FloatPanel() {
+  const [, tick] = useState(0)
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 200); return () => clearInterval(id) }, [])
+  const sim = hwSim.mode === 'sim'
+  const lvl = hwSim.level
+  const state = !sim ? 'Showing the live campus tank' : hwSim.open ? (lvl >= HW_HIGH - 1 ? 'Nearly full: the valve is about to close' : 'Valve open: the tank is filling') : (lvl <= HW_LOW + 1 ? 'Nearly low: the valve is about to open' : 'Valve closed: the tank is full and being used')
+  return (
+    <aside className="combined-sample float-panel" aria-label="Float control">
+      <span className="lab-inspector-label">TANK FLOAT CONTROL</span>
+      {sim ? <>
+        <div className="float-gauge" aria-hidden="true">
+          <i className="float-fill" style={{ height: `${lvl}%` }} />
+          <i className="float-mark" style={{ bottom: `${HW_HIGH}%` }}><b>close {HW_HIGH}%</b></i>
+          <i className="float-mark" style={{ bottom: `${HW_LOW}%` }}><b>open {HW_LOW}%</b></i>
+        </div>
+        <div className="float-read"><b>{lvl.toFixed(0)}%</b><span className={hwSim.open ? 'good' : 'bad'}>{hwSim.open ? 'VALVE OPEN' : 'VALVE CLOSED'}</span></div>
+        <p>{state}</p>
+        <ol>
+          <li>The ultrasonic sensor measures the water level.</li>
+          <li>At {HW_HIGH}% the ESP32 drops the relay and the valve closes.</li>
+          <li>Taps keep using water, so the level falls.</li>
+          <li>At {HW_LOW}% the relay pulls in and the valve opens again.</li>
+        </ol>
+        <small>{hwSim.cycles} full cycles so far</small>
+      </> : <p>{state}</p>}
+      <button onClick={() => { hwSim.mode = sim ? 'live' : 'sim' }}>{sim ? 'Show live campus data' : 'Run the float-control simulation'}</button>
+    </aside>
+  )
+}
+
 export function HardwareOverlay({ node, combined = false }: { node: Node; combined?: boolean }) {
   const m = useLive(400)
   const r = m?.readings ?? {}
@@ -555,6 +606,7 @@ export function HardwareOverlay({ node, combined = false }: { node: Node; combin
           {m.quality.valve === 'CLOSED' && <button disabled={!m.quality.can_acknowledge} onClick={() => post('/api/quality', { operation: 'acknowledge' })} title="Needs three good samples in a row">Acknowledge &amp; reopen V-Q</button>}
         </aside>
       )}
+      {!combined && node.level && <FloatPanel />}
       {hover && <div className="hw-hover"><b>{hover.title}</b><span>{(combined && COMBINED_PINS[hover.id]) || hover.pin}</span><span className="hw-hover-live">{String(hover.live(node))}</span></div>}
       {p && (
         <aside className="lab-inspector" aria-label="Component inspector">
