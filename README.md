@@ -8,7 +8,24 @@ Team Sticky Notes · Srujan 2026. See [PRD.md](PRD.md) and [CONTRACT.md](CONTRAC
 
 A digital twin of a campus water network: a pump, 2 zones, 6 buildings with rooftop tanks, and 30 virtual IoT sensors (flow, pressure, level). The twin finds leaks **down to the pipe**, catches bursts, overflows, night-time leaks and broken sensors, closes valves by itself, forecasts demand, shares water fairly in a shortage, and alerts on WhatsApp. It's shown in 3D (campus, hardware, data journey) plus a dashboard. Demo script: [DEMO.md](DEMO.md). Build notes: [REVIEW.md](REVIEW.md).
 
-## Run it (2 terminals)
+## Run the complete app (recommended)
+
+From the repository root, with Python 3.11+ and Node.js 22+ installed:
+
+```bash
+python dev.py
+```
+
+This installs the backend dependencies in `.venv`, installs frontend dependencies
+if needed, initializes history only for a new database, and starts the API on
+port 8000 **before** starting Vite. Keep this terminal running; Ctrl+C stops both.
+Open Vite's URL and select **Forecast & actions** for the trained ML forecasts.
+
+`ECONNREFUSED 127.0.0.1:8000` means Vite is running without a reachable API—not
+that the ML panel is missing. Stop a frontend-only dev server before using this
+launcher. Backend startup errors are shown directly in the terminal.
+
+## Run it manually (2 terminals)
 
 ```bash
 # 1. backend (Python 3.11)
