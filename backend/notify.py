@@ -247,30 +247,24 @@ def alert(a):
 # what is wrong, what we did, what to do. One number per language in WHATSAPP_TO (e.g. 91...:en,91...:mr,91...:hi).
 QBODY = {
     "notice": {
-        "en": "💧 *AquaTwin water notice*\n\n*Please do not drink the tap water for now.*\n*Why:* {{1}}.\n"
-              "*What we did:* We stopped the incoming water, so no new water is going to the buildings.\n"
-              "*What you should do:* Use bottled or stored clean water to drink. We will message you when the water is good again.\n\n"
-              "Checked at {{2}}.",
-        "hi": "💧 *AquaTwin पानी की सूचना*\n\n*कृपया अभी नल का पानी न पिएँ।*\n*कारण:* {{1}}।\n"
-              "*हमने क्या किया:* आने वाला पानी रोक दिया गया है, इसलिए इमारतों में नया पानी नहीं जा रहा।\n"
-              "*आप क्या करें:* पीने के लिए बोतल का या पहले से रखा साफ़ पानी इस्तेमाल करें। पानी फिर ठीक होने पर हम आपको संदेश भेजेंगे।\n\n"
-              "{{2}} बजे जाँच हुई।",
-        "mr": "💧 *AquaTwin पाण्याची सूचना*\n\n*कृपया सध्या नळाचे पाणी पिऊ नका.*\n*कारण:* {{1}}.\n"
-              "*आम्ही काय केले:* येणारे पाणी थांबवले आहे, त्यामुळे इमारतींमध्ये नवीन पाणी जात नाही.\n"
-              "*तुम्ही काय करावे:* पिण्यासाठी बाटलीतले किंवा साठवलेले स्वच्छ पाणी वापरा. पाणी पुन्हा चांगले झाले की आम्ही संदेश पाठवू.\n\n"
-              "{{2}} वाजता तपासणी झाली.",
+        "en": "💧 *Water notice: do not drink the tap water*\n\n*Why:* {{1}}\n*What we did:* stopped the incoming water\n"
+              "*What to do:* drink bottled or stored clean water\n\n_Checked at {{2}}. We will message you when the water is good again._",
+        "hi": "💧 *पानी की सूचना: नल का पानी न पिएँ*\n\n*कारण:* {{1}}\n*हमने क्या किया:* आने वाला पानी रोक दिया है\n"
+              "*आप क्या करें:* बोतल का या रखा हुआ साफ़ पानी पिएँ\n\n_{{2}} बजे जाँच हुई। पानी ठीक होने पर हम फिर संदेश भेजेंगे।_",
+        "mr": "💧 *पाण्याची सूचना: नळाचे पाणी पिऊ नका*\n\n*कारण:* {{1}}\n*आम्ही काय केले:* येणारे पाणी थांबवले आहे\n"
+              "*तुम्ही काय करावे:* बाटलीतले किंवा साठवलेले स्वच्छ पाणी प्या\n\n_{{2}} वाजता तपासणी झाली. पाणी पुन्हा चांगले झाले की आम्ही संदेश पाठवू._",
     },
     "clear": {
-        "en": "✅ *AquaTwin water notice*\n\n*The water is good again.*\nIt passed the quality check and the supply to the buildings has started again.\n\nChecked at {{1}}.",
-        "hi": "✅ *AquaTwin पानी की सूचना*\n\n*पानी फिर से ठीक है।*\nपानी गुणवत्ता जाँच में पास हो गया है और इमारतों को सप्लाई दोबारा शुरू हो गई है।\n\n{{1}} बजे जाँच हुई।",
-        "mr": "✅ *AquaTwin पाण्याची सूचना*\n\n*पाणी पुन्हा चांगले आहे.*\nपाणी गुणवत्ता तपासणीत पास झाले असून इमारतींना पाणीपुरवठा पुन्हा सुरू झाला आहे.\n\n{{1}} वाजता तपासणी झाली.",
+        "en": "✅ *Water is good again*\n\nThe water passed the check and the supply to the buildings has *restarted*.\n\n_Checked at {{1}}._",
+        "hi": "✅ *पानी फिर से ठीक है*\n\nपानी जाँच में पास हो गया है और इमारतों को सप्लाई *दोबारा शुरू* हो गई है।\n\n_{{1}} बजे जाँच हुई।_",
+        "mr": "✅ *पाणी पुन्हा चांगले आहे*\n\nपाणी तपासणीत पास झाले असून इमारतींना पाणीपुरवठा *पुन्हा सुरू* झाला आहे.\n\n_{{1}} वाजता तपासणी झाली._",
     },
 }
 QTEMPLATE = {"notice": ("WHATSAPP_NOTICE_TEMPLATE", "aquatwin_water_notice"), "clear": ("WHATSAPP_CLEAR_TEMPLATE", "aquatwin_water_clear")}
 QREASON = {
-    "muddy": {"en": "the incoming water is muddy (too cloudy)", "hi": "आने वाला पानी गदला है (बहुत धुंधला)", "mr": "येणारे पाणी गढूळ आहे"},
-    "salts": {"en": "the incoming water has too many dissolved salts", "hi": "आने वाले पानी में घुले नमक बहुत ज़्यादा हैं", "mr": "येणाऱ्या पाण्यात विरघळलेले क्षार खूप जास्त आहेत"},
-    "nodata": {"en": "the water sensor is not giving a reading", "hi": "पानी जाँचने वाला सेंसर रीडिंग नहीं दे रहा", "mr": "पाणी तपासणारा सेन्सर रीडिंग देत नाही"},
+    "muddy": {"en": "the incoming water is muddy", "hi": "आने वाला पानी गदला है", "mr": "येणारे पाणी गढूळ आहे"},
+    "salts": {"en": "the incoming water has too many salts", "hi": "आने वाले पानी में नमक बहुत ज़्यादा है", "mr": "येणाऱ्या पाण्यात क्षार खूप जास्त आहेत"},
+    "nodata": {"en": "the water sensor is not working", "hi": "पानी जाँचने वाला सेंसर काम नहीं कर रहा", "mr": "पाणी तपासणारा सेन्सर चालत नाही"},
 }
 _AND = {"en": " and ", "hi": " और ", "mr": " आणि "}
 

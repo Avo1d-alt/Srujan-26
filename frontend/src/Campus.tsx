@@ -808,10 +808,15 @@ function Scenery() {
 function CityLife() {
   const lamps = useMemo(() => {
     const out: V3[] = []
-    // one lamp either side of every road on the shared grid, outside the campus corridor
-    for (const x of ROAD_X) for (let z = -88; z <= 88; z += 22) out.push([x - 3.2, 0, z], [x + 3.2, 0, z + 11])
-    for (const z of ROAD_Z) for (let x = -88; x <= 88; x += 22) out.push([x, 0, z - 3.2], [x + 11, 0, z + 3.2])
-    return out
+    // A few street lamps along the outer streets, never over a pipe, valve or sensor: the area the pipes and the quality station occupy is kept clear.
+    const nearPipes = (x: number, z: number) => (
+      (x > -52 && x < -26 && z > -16 && z < 16) ||                                   // pump, quality station, trunk and the first junction
+      (x > -34 && x < 48 && ((z > -16 && z < -8) || (z > 8 && z < 16) || Math.abs(z) < 3)) ||   // the two zone headers
+      [0, 20, 40].some((bx) => Math.abs(x - bx) < 4.5 && Math.abs(z) > 8 && Math.abs(z) < 24)     // the building branches
+    )
+    for (const x of ROAD_X) for (let z = -88; z <= 88; z += 44) out.push([x - 3.2, 0, z + 11])
+    for (const z of ROAD_Z) for (let x = -66; x <= 88; x += 44) out.push([x + 11, 0, z + 3.2])
+    return out.filter(([x, , z]) => !nearPipes(x, z))
   }, [])
   const hedge = useMemo(() => {
     const out: { p: V3; w: number }[] = []

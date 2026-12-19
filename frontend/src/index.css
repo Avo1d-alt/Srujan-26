@@ -748,3 +748,10 @@ button:focus-visible, select:focus-visible, input:focus-visible, [role='button']
 .ql-more summary, .lab-inspector summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text-2); margin-bottom: 8px; } .lab-inspector code { display: block; margin-top: 6px; }
 .ql-foot { margin: auto 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.4; }
 @media (max-width: 1100px) { .ql-main { grid-template-columns: 1fr; overflow: auto; } .ql-canvas { min-height: 380px; border-right: 0; } .ql-readings { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.city-mapbox-wrap { position: relative; } .city-mapbox-wrap .city-mapbox { position: relative; inset: auto; }
+.city-map-tools { position: absolute; z-index: 3; top: 12px; left: 150px; } .city-map-tools button { border: 1px solid #e3e6ea; background: #fff; border-radius: 9px; padding: 7px 12px; font-size: 12px; color: #374151; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+.city-map-status { position: absolute; z-index: 3; top: 56px; left: 12px; background: #fff; border: 1px solid #e3e6ea; border-radius: 9px; padding: 8px 12px; font-size: 12px; color: #4b5563; }
+.city-map-legend { position: absolute; z-index: 3; left: 12px; bottom: 28px; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: rgba(255,255,255,.95); border: 1px solid #e3e6ea; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.08); font-size: 11.5px; color: #374151; }
+.city-map-legend b { font-size: 12px; } .city-map-legend b small { font-weight: 400; color: #6b7280; margin-left: 4px; }
+.city-map-legend span { display: flex; align-items: center; gap: 8px; } .city-map-legend i { display: inline-block; width: 22px; height: 4px; border-radius: 2px; }

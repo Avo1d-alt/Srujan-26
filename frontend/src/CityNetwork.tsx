@@ -12,6 +12,7 @@ export function CityNetwork() {
   const svg = useRef<SVGSVGElement>(null!)
   const [base, setBase] = useState<'map' | 'schematic'>(MAPBOX_KEY ? 'map' : 'schematic')
   const onMap = base === 'map' && !!MAPBOX_KEY
+  const [mapStats, setMapStats] = useState<{ junctions: number; pipes: number; sources: number } | null>(null)
   const pipe = model.pipes.find((p) => p.id === selected)
   const demand = model.nodes.reduce((s, n) => s + n.demand, 0)
   const reset = () => { setZoom(1); setOffset({ x: 0, y: 0 }) }
@@ -20,10 +21,10 @@ export function CityNetwork() {
     return `M${a.x} ${a.y}L${b.x} ${b.y}`
   }
   return <section className="municipal-view">
-    <div className="municipal-toolbar"><div><h2>City distribution</h2><span>Independent planning model · read-only</span></div><div className="municipal-options"><select aria-label="Inspect city pipe" value={selected ?? ''} onChange={(e) => setSelected(e.target.value || null)}><option value="">Inspect a pipe…</option>{model.pipes.map((p) => <option key={p.id} value={p.id}>{p.id}</option>)}</select><div className="municipal-counts"><span><b>{model.nodes.length}</b> junctions</span><span><b>{model.pipes.length}</b> pipes</span><span><b>2</b> reservoirs</span></div></div></div>
+    <div className="municipal-toolbar"><div><h2>City distribution</h2><span>{onMap ? 'Pipes laid along the real streets of this area' : 'Independent planning model · read-only'}</span></div><div className="municipal-options">{!onMap && <select aria-label="Inspect city pipe" value={selected ?? ''} onChange={(e) => setSelected(e.target.value || null)}><option value="">Inspect a pipe…</option>{model.pipes.map((p) => <option key={p.id} value={p.id}>{p.id}</option>)}</select>}<div className="municipal-counts"><span><b>{onMap ? (mapStats?.junctions ?? '…') : model.nodes.length}</b> junctions</span><span><b>{onMap ? (mapStats?.pipes ?? '…') : model.pipes.length}</b> pipes</span><span><b>2</b> {onMap ? 'water sources' : 'reservoirs'}</span></div></div></div>
     <div className="municipal-map">
       {MAPBOX_KEY && <div className="municipal-basemap" role="group" aria-label="Map style"><button aria-pressed={onMap} onClick={() => setBase('map')}>Map</button><button aria-pressed={!onMap} onClick={() => setBase('schematic')}>Schematic</button></div>}
-      {onMap && <CityMap model={model} selected={selected} onSelect={setSelected} />}
+      {onMap && <CityMap onStats={setMapStats} />}
       <svg ref={svg} style={onMap ? { display: 'none' } : undefined} viewBox="0 0 900 550" role="img" aria-label="Citywide water distribution network colored by modeled pipe velocity" onPointerDown={(e) => {
         if (e.button !== 0) return
         drag.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y }; moved.current = false
@@ -66,9 +67,11 @@ export function CityNetwork() {
         <g transform="translate(840 53)"><path d="M0 -17L-6 2L0 -2L6 2Z" fill="#4c6473" /><text y="18" textAnchor="middle">N</text></g>
       </svg>
       <div className="municipal-zoom"><button aria-label="Zoom in on city network" disabled={zoom >= 3} onClick={() => setZoom(Math.min(3, zoom + .35))}>+</button><button onClick={reset} aria-label="Fit city network">Fit</button><button aria-label="Zoom out on city network" disabled={zoom <= 1} onClick={() => setZoom(Math.max(1, zoom - .35))}>−</button></div>
+      {!onMap && <>
       <div className="municipal-legend"><b>Pipe velocity <small>m/s</small></b>{[[0, '≈ 0'], [.2, '0 – 0.5'], [.8, '0.5 – 1.5'], [1.7, '1.5 – 2'], [2.5, '> 2']].map(([v, label]) => <span key={label}><i style={{ background: velocityColor(Number(v)) }} />{label}</span>)}<span className="municipal-boundary"><i />Service boundary</span></div>
       {pipe && <aside className="municipal-inspector"><button aria-label="Close city pipe details" onClick={() => setSelected(null)}>×</button><small>SELECTED PIPE</small><h3>{pipe.id}</h3><dl><div><dt>Velocity</dt><dd>{pipe.velocity.toFixed(2)} <small>m/s</small></dd></div><div><dt>Flow</dt><dd>{Math.abs(pipe.flow).toFixed(1)} <small>L/s</small></dd></div><div><dt>Diameter</dt><dd>{Math.round(pipe.diameter * 1000)} <small>mm</small></dd></div><div><dt>Length</dt><dd>{Math.round(pipe.length)} <small>m</small></dd></div></dl></aside>}
+      </>}
     </div>
-    <footer className="municipal-footer"><span>Illustrative city · synthetic data, not surveyed GIS</span><span>{(demand * 86.4 / 1000).toFixed(1)} ML/day demand · steady state</span><span>Drag to pan · click a pipe to inspect</span></footer>
+    <footer className="municipal-footer"><span>{onMap ? 'Street layout from the map · pipe sizes and demand are assumed, so speeds are illustrative' : 'Illustrative city · synthetic data, not surveyed GIS'}</span><span>{(demand * 86.4 / 1000).toFixed(1)} ML/day demand · steady state</span><span>Drag to pan · click a pipe to inspect</span></footer>
   </section>
 }
