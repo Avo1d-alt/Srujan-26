@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { SceneBoundary } from './SceneBoundary'
 import { Box, Cylinder, Model, Solenoid } from './QualityScene'
 import { COLORS, type Node, type V3 } from './layout'
-import { live, post, useLive } from './live'
+import { live, post, pumpPlanText, useLive } from './live'
 import { hw, setHw, useHw, Wires, bundle, WaterPipe, Pour, hwSim, stepSim, HW_LOW, HW_HIGH, P5, PG, SIG, ANA, I2C, V12, V5, GND, PROBE, type Wire } from './HwKit'
 export { setHw, useHw }
 import { DEVICE_INFO } from './qualityTypes'
@@ -22,7 +22,7 @@ export const val = (id?: string) => {
   }
   return (id ? live.msg?.readings[id] ?? 0 : 0) || 0
 }
-export const nodeClosed = (n: Node) => (hwSim.active ? !hwSim.open : n.valve ? live.msg?.valves[n.valve] === 'CLOSED' : live.msg?.pump === 'OFF')
+export const nodeClosed = (n: Node) => (hwSim.active ? !(hwSim.open && hwSim.supply) : n.valve ? live.msg?.valves[n.valve] === 'CLOSED' : live.msg?.pump === 'OFF')
 const PIPE_Z = -2.6
 const PIPE_Y = 0.6
 
@@ -336,7 +336,7 @@ export function Valve({ node }: { node: Node }) {
 export function Relay({ node, at = [4.4, 0, 2.2], closedNow }: { node: Node; at?: V3; closedNow?: () => boolean }) {
   const relayLed = useRef<THREE.MeshStandardMaterial>(null!)
   useFrame(() => {
-    const closed = closedNow ? closedNow() : nodeClosed(node)
+    const closed = closedNow ? closedNow() : hwSim.active ? !hwSim.open : nodeClosed(node)
     relayLed.current.color.set(closed ? COLORS.alert : COLORS.ok)
     relayLed.current.emissive.set(closed ? COLORS.alert : COLORS.ok)
   })
@@ -469,6 +469,7 @@ export function Hardware({ node }: { node: Node }) {
   }, [node])
   useFrame(({ clock }, dt) => {
     hwSim.active = hwSim.mode === 'sim' && !!node.level
+    hwSim.supply = live.msg?.pump_plan ? live.msg.pump === 'ON' : true
     if (hwSim.active && !live.msg?.paused) stepSim(Math.min(dt, 0.1), clock.elapsedTime)
   })
   const controls = useThree((st) => st.controls) as CameraControls | null
@@ -560,6 +561,7 @@ function FloatPanel() {
         </div>
         <div className="float-read"><b>{lvl.toFixed(0)}%</b><span className={hwSim.open ? 'good' : 'bad'}>{hwSim.open ? 'VALVE OPEN' : 'VALVE CLOSED'}</span></div>
         <p>{state}</p>
+        <p className="float-pump">{pumpPlanText(live.msg)}<br /><small>Pump windows: {(live.msg?.pump_plan?.windows ?? []).join(' · ')}</small></p>
         <ol>
           <li>The ultrasonic sensor measures the water level.</li>
           <li>At {HW_HIGH}% the ESP32 drops the relay and the valve closes.</li>
@@ -603,6 +605,7 @@ export function HardwareOverlay({ node, combined = false }: { node: Node; combin
             <li>Good water flows on to the campus tanks</li>
           </ol>
           <small>{m.quality.reason}</small>
+          <small>{pumpPlanText(m)} · windows {(m.pump_plan?.windows ?? []).join(' · ')}</small>
           {m.quality.valve === 'CLOSED' && <button disabled={!m.quality.can_acknowledge} onClick={() => post('/api/quality', { operation: 'acknowledge' })} title="Needs three good samples in a row">Acknowledge &amp; reopen V-Q</button>}
         </aside>
       )}

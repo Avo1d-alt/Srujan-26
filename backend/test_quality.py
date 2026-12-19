@@ -1,5 +1,6 @@
 """Quality simulation, shared-physics interlock and HTTP safety regressions."""
 import os
+os.environ.setdefault("PUMP_SCHEDULE", "0")   # these tests assume the pump runs round the clock
 import tempfile
 import unittest
 from quality import QualityStation

@@ -48,6 +48,26 @@ ZONES = {
     "B": dict(valve="V-B", meter="Z2", pipe="ZB", pos=(-15, 25)),
 }
 PUMP = dict(id="P1", pos=(-50, 0))
+# Timed supply: the pump only runs in these windows (hour, minute) -> (hour, minute), local campus time. 4.5 h a day in all, so while
+# a schedule is on the tank inlets (and the pump) are SCHED_BOOST times larger: the tanks must refill in a short window.
+SUPPLY_WINDOWS = [((8, 0), (9, 30)), ((16, 0), (17, 0)), ((21, 0), (23, 0))]
+SCHED_BOOST = 2.6
+
+
+def in_supply_window(t):
+    m = t.hour * 60 + t.minute
+    return any(a[0] * 60 + a[1] <= m < b[0] * 60 + b[1] for a, b in SUPPLY_WINDOWS)
+
+
+def next_supply_change(t):
+    """(minutes until the supply next switches, and whether it will then switch on)."""
+    m = t.hour * 60 + t.minute
+    edges = sorted([(a[0] * 60 + a[1], True) for a, _ in SUPPLY_WINDOWS] + [(b[0] * 60 + b[1], False) for _, b in SUPPLY_WINDOWS])
+    for e, on in edges:
+        if e > m:
+            return e - m, on
+    return edges[0][0] + 1440 - m, edges[0][1]
+
 PUMP_CAP = 1.2 * sum(b["fill_lpm"] for b in BUILDINGS)   # never the bottleneck in clean data
 MEAN_DEMAND = sum(b["mean_lpm"] for b in BUILDINGS)        # campus average use, L/min (supply limits are % of this)
 # Without fair sharing, water reaches the buildings nearest the pump first (the "tail-end" problem).

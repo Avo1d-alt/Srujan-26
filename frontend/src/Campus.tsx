@@ -7,7 +7,7 @@ import { useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { COLORS, Y as Y_PIPE, alertMap, along, layout, pathLength, type Node, type Pipe, type V3 } from './layout'
-import { live, type Building, type Network } from './live'
+import { live, pumpPlanText, type Building, type Network } from './live'
 import { shared } from './daytime'
 
 const val = (id?: string) => (id ? live.msg?.physical_readings?.[id] ?? live.msg?.readings[id] ?? 0 : 0) || 0
@@ -610,8 +610,10 @@ function Valve({ id, pos }: { id: string; pos: V3 }) {
 function Pump({ at }: { at: V3 }) {
   const rotor = useRef<THREE.Group>(null!)
   const lamp = useRef<THREE.MeshStandardMaterial>(null!)
+  const planTag = useRef<HTMLSpanElement>(null!)
   useFrame((_, dt) => {
     const on = live.msg?.pump === 'ON'
+    if (planTag.current) { const txt = pumpPlanText(live.msg); if (planTag.current.textContent !== txt) planTag.current.textContent = txt }
     if (on) rotor.current.rotation.x += dt * 14
     lamp.current.color.set(on ? COLORS.ok : COLORS.alert); lamp.current.emissive.set(on ? COLORS.ok : COLORS.alert)
   })
@@ -646,7 +648,7 @@ function Pump({ at }: { at: V3 }) {
         <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.38, .38, .18, 24]} /><meshStandardMaterial color="#e8eef1" metalness={.3} roughness={.4} /></mesh>
         <mesh position={[0, 0, .1]}><boxGeometry args={[.04, .28, .02]} /><meshStandardMaterial color="#c4472f" /></mesh>
       </group>
-      <Html position={[0, 5.6, 0]} center distanceFactor={60} zIndexRange={[10, 0]}><div className="tag"><b>Pump P1</b><span>Municipal supply</span></div></Html>
+      <Html position={[0, 5.6, 0]} center distanceFactor={60} zIndexRange={[10, 0]}><div className="tag"><b>Pump P1</b><span ref={planTag}>Municipal supply</span></div></Html>
     </group>
   )
 }

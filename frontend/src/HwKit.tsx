@@ -193,13 +193,14 @@ export const P5: Strand = { k: '5v', color: V5 }, PG: Strand = { k: 'gnd', color
 // ---- the single node box as a working float-controlled tank: fills while the valve is open, the ESP32 shuts the valve at the top
 // of the band and opens it again at the bottom (same band as the campus pumps: close at 95 %, open at 70 %).
 export const HW_LOW = 70, HW_HIGH = 95
-export const hwSim = { mode: 'sim' as 'sim' | 'live', active: false, level: 62, open: true, flow: 0, pressure: 3.1, ids: { flow: '', pressure: '', level: '' }, cycles: 0 }
+export const hwSim = { mode: 'sim' as 'sim' | 'live', active: false, supply: true, level: 62, open: true, flow: 0, pressure: 3.1, ids: { flow: '', pressure: '', level: '' }, cycles: 0 }
 export function stepSim(dt: number, t: number) {
-  if (hwSim.open) hwSim.level += 4.6 * dt          // inflow while the valve is open
+  const flowing = hwSim.open && hwSim.supply       // water only moves while the valve is open AND the pump is inside its supply window
+  if (flowing) hwSim.level += 4.6 * dt
   hwSim.level = Math.max(0, hwSim.level - 1.5 * dt)  // the taps keep drawing water
   if (hwSim.open && hwSim.level >= HW_HIGH) { hwSim.open = false; hwSim.cycles++ }   // full: relay drops, valve closes
   else if (!hwSim.open && hwSim.level <= HW_LOW) hwSim.open = true                   // low: relay pulls in, valve opens
   hwSim.level = Math.min(100, hwSim.level)
-  hwSim.flow = hwSim.open ? 17.5 + Math.sin(t * 3) * 0.6 : 0
-  hwSim.pressure = hwSim.open ? 2.55 + Math.sin(t * 2.3) * 0.05 : 3.1
+  hwSim.flow = flowing ? 17.5 + Math.sin(t * 3) * 0.6 : 0
+  hwSim.pressure = flowing ? 2.55 + Math.sin(t * 2.3) * 0.05 : hwSim.supply ? 3.1 : 0
 }

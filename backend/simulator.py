@@ -64,6 +64,8 @@ class Simulator:
         self.float_open = {b["id"]: True for b in N.BUILDINGS}
         self.valves = {v: "OPEN" for v in N.VALVES}
         self.auto_controls = {}  # control -> alert that owns its automatic isolation
+        self.pump_enabled = True                 # the operator's (or the brain's) switch
+        self.schedule = False                    # True: the pump also has to be inside a supply window (network.SUPPLY_WINDOWS)
         self.pump_on = True
         self.quality_open = True
         self.supply_limit, self.fair = None, True   # limit = fraction of campus average demand (M4 fair supply)
@@ -117,14 +119,16 @@ class Simulator:
     def set_pump(self, on, owner=None):
         if owner is None:
             self.auto_controls.pop("P1", None)
-        if owner is not None and self.pump_on != bool(on):
+        if owner is not None and self.pump_enabled != bool(on):
             self.auto_controls["P1"] = owner
-        self.pump_on = bool(on)
+        self.pump_enabled = bool(on)
+        self.pump_on = self.pump_enabled and (not self.schedule or N.in_supply_window(self.t))
 
     # ---- one tick -------------------------------------------------------
     def step(self):
         """Advance one tick. Returns (timestamp, {sensor_id: value or None})."""
         t, dt = self.t, N.DT_MIN
+        self.pump_on = self.pump_enabled and (not self.schedule or N.in_supply_window(t))
         if t.hour == 0 and t.minute == 0 and t != N.START:
             self._new_day()
         for f in [f for f in self.active if f["end"] and t >= f["end"]]:
@@ -163,7 +167,7 @@ class Simulator:
                 self.float_open[i] = False
             elif pct <= N.FLOAT_OPEN:
                 self.float_open[i] = True
-            req[i] = b["fill_lpm"] if self.float_open[i] and bldg_open[i] else 0.0
+            req[i] = b["fill_lpm"] * (N.SCHED_BOOST if self.schedule else 1) if self.float_open[i] and bldg_open[i] else 0.0
 
         # leaks only flow while their pipe is pressurised
         leak = {p: 0.0 for p in N.PIPES}
@@ -173,6 +177,8 @@ class Simulator:
 
         # supply available to the tanks. ponytail: leaks are not capped by supply; add a pump curve if that matters.
         cap = N.PUMP_CAP if self.supply_limit is None else self.supply_limit * N.MEAN_DEMAND
+        if self.schedule:
+            cap *= N.SCHED_BOOST
         for f in faults("supply_cut"):
             cap *= 1 - f["magnitude"]
         # A damaged segment loses delivery capacity as well as leaking. This is
