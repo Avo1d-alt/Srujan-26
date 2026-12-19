@@ -809,8 +809,8 @@ function CityLife() {
   const lamps = useMemo(() => {
     const out: V3[] = []
     // one lamp either side of every road on the shared grid, outside the campus corridor
-    for (const x of ROAD_X) for (let z = -132; z <= 132; z += 22) out.push([x - 3.2, 0, z], [x + 3.2, 0, z + 11])
-    for (const z of ROAD_Z) for (let x = -132; x <= 132; x += 22) out.push([x, 0, z - 3.2], [x + 11, 0, z + 3.2])
+    for (const x of ROAD_X) for (let z = -88; z <= 88; z += 22) out.push([x - 3.2, 0, z], [x + 3.2, 0, z + 11])
+    for (const z of ROAD_Z) for (let x = -88; x <= 88; x += 22) out.push([x, 0, z - 3.2], [x + 11, 0, z + 3.2])
     return out
   }, [])
   const hedge = useMemo(() => {
@@ -1114,11 +1114,11 @@ function DummyModel({ url, spots }: { url: string; spots: { p: V3; rot: number; 
 /** One street grid for the whole map. Roads run on these lines and every block
  *  sits at the centre of the cell between them, so nothing can drift out of
  *  alignment with the street it fronts. */
-const ROAD_X = [-75, 115]                  // two north-south streets, one each side of the campus
-const ROAD_Z = [-48, 48]                   // two east-west streets, the campus lies between them
-const CELL_X = Array.from({ length: 13 }, (_, i) => -100 + i * 20)   // blocks stand in one straight row along each east-west street
-const CELL_Z = [-72, 72]
-const SPAN = 280
+const ROAD_X = [-75, -45, -15, 15, 45, 75]
+const ROAD_Z = [-75, -45, -15, 15, 45, 75]
+const CELL_X = [-90, -60, -30, 0, 30, 60, 90]
+const CELL_Z = [-90, -60, -30, 0, 30, 60, 90]
+const SPAN = 210
 
 /** The city around the campus: one street grid, blocks centred in the cells. */
 function OuterCity() {
@@ -1130,7 +1130,7 @@ function OuterCity() {
       for (const z of CELL_Z) {
         // leave the campus itself clear, and anything inside a plot zone
         if (Math.abs(x - 20) <= 55 && Math.abs(z) <= 38) continue
-        if (inZone(x, z) || ROAD_X.some((r) => Math.abs(x - r) < 10)) continue
+        if (inZone(x, z)) continue
         spots.push({ p: [x, 0, z], rot: 0, k: 9 + rnd() * 4 })
       }
     }
