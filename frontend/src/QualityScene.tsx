@@ -1,3 +1,4 @@
+import { useTheme } from './prefs'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, useGLTF } from '@react-three/drei'
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -170,9 +171,10 @@ function Focus({ selected }: { selected: string | null }) {
 
 export default function QualityScene({ q, selected, onSelect, running = true }: { q: QualityState; selected: string | null; onSelect: (id: string) => void; running?: boolean }) {
   const [hover, setHover] = useState<string | null>(null)
+  const { theme } = useTheme()
   useEffect(() => () => { document.body.style.cursor = '' }, [])
   return <div className="device-workbench"><Canvas shadows={!lowGpu} dpr={lowGpu ? 1 : [1, 1.5]} camera={{ position: [9, 12.8, 12], fov: 42 }}>
-    <color attach="background" args={['#e5e9e2']} /><ambientLight intensity={1.2} /><hemisphereLight args={['#faf9ed', '#a1ad9b', 1]} /><directionalLight position={[-5, 12, 6]} intensity={2.4} castShadow={!lowGpu} shadow-mapSize={[2048, 2048]} shadow-bias={-.0005} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} />
+    <color attach="background" args={[theme === 'dark' ? '#1a1e25' : '#e8edf3']} /><ambientLight intensity={1.2} /><hemisphereLight args={['#f4f7fb', '#9aa6b4', 1]} /><directionalLight position={[-5, 12, 6]} intensity={2.4} castShadow={!lowGpu} shadow-mapSize={[2048, 2048]} shadow-bias={-.0005} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} />
     <Station q={q} selected={selected} onSelect={onSelect} running={running} onHover={setHover} hover={hover} />
     <OrbitControls makeDefault minDistance={7} maxDistance={26} maxPolarAngle={Math.PI / 2.15} target={[0, .3, -.1]} /><Focus selected={selected} />
   </Canvas>{hover && <div className="device-hover-label">{DEVICE_INFO[hover].title}<span>Click to inspect</span></div>}</div>
