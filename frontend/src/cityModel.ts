@@ -13,6 +13,7 @@ const DISTRICTS: Point[][] = [
   [[240,440],[295,465],[405,450],[455,505],[560,470],[640,455]],
 ]
 const boundary = [...DISTRICTS[0], ...DISTRICTS.slice(1).map((r) => r.at(-1)!), ...DISTRICTS.at(-1)!.slice(0, -1).reverse(), ...DISTRICTS.slice(1, -1).reverse().map((r) => r[0])]
+export const CITY_BOUNDARY = boundary
 export const CITY_OUTLINE = `M${boundary.map((p) => p.join(' ')).join('L')}Z`
 export const velocityColor = (v: number) => v < .005 ? '#9ca9af' : v < .5 ? '#50b8b4' : v < 1.5 ? '#67c975' : v < 2 ? '#e2c64c' : '#e37b49'
 

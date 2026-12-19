@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import { CITY_OUTLINE, createCityModel, velocityColor } from './cityModel'
+import { CityMap, MAPBOX_KEY } from './CityMap'
 
 export function CityNetwork() {
   const model = useMemo(() => createCityModel(), [])
@@ -9,6 +10,8 @@ export function CityNetwork() {
   const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null)
   const moved = useRef(false)
   const svg = useRef<SVGSVGElement>(null!)
+  const [base, setBase] = useState<'map' | 'schematic'>(MAPBOX_KEY ? 'map' : 'schematic')
+  const onMap = base === 'map' && !!MAPBOX_KEY
   const pipe = model.pipes.find((p) => p.id === selected)
   const demand = model.nodes.reduce((s, n) => s + n.demand, 0)
   const reset = () => { setZoom(1); setOffset({ x: 0, y: 0 }) }
@@ -19,7 +22,9 @@ export function CityNetwork() {
   return <section className="municipal-view">
     <div className="municipal-toolbar"><div><h2>City distribution</h2><span>Independent planning model · read-only</span></div><div className="municipal-options"><select aria-label="Inspect city pipe" value={selected ?? ''} onChange={(e) => setSelected(e.target.value || null)}><option value="">Inspect a pipe…</option>{model.pipes.map((p) => <option key={p.id} value={p.id}>{p.id}</option>)}</select><div className="municipal-counts"><span><b>{model.nodes.length}</b> junctions</span><span><b>{model.pipes.length}</b> pipes</span><span><b>2</b> reservoirs</span></div></div></div>
     <div className="municipal-map">
-      <svg ref={svg} viewBox="0 0 900 550" role="img" aria-label="Citywide water distribution network colored by modeled pipe velocity" onPointerDown={(e) => {
+      {MAPBOX_KEY && <div className="municipal-basemap" role="group" aria-label="Map style"><button aria-pressed={onMap} onClick={() => setBase('map')}>Map</button><button aria-pressed={!onMap} onClick={() => setBase('schematic')}>Schematic</button></div>}
+      {onMap && <CityMap model={model} selected={selected} onSelect={setSelected} />}
+      <svg ref={svg} style={onMap ? { display: 'none' } : undefined} viewBox="0 0 900 550" role="img" aria-label="Citywide water distribution network colored by modeled pipe velocity" onPointerDown={(e) => {
         if (e.button !== 0) return
         drag.current = { x: e.clientX, y: e.clientY, ox: offset.x, oy: offset.y }; moved.current = false
         e.currentTarget.setPointerCapture(e.pointerId)
