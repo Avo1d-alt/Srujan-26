@@ -282,3 +282,37 @@ a separate seven-day view uses complete rolling 24-hour volume bins. Forecast
 polling follows the accelerated demo more closely (2 seconds rather than 30).
 
 Additional checks: `python -m unittest test_forecast_refill.py` from `backend/`.
+
+### Existing Vite process / command-lock error (Windows)
+
+Do not use `--bypass-lock`. Stop the earlier frontend terminal with Ctrl+C.
+If that terminal is gone, identify the listener in PowerShell:
+
+```powershell
+Get-NetTCPConnection -LocalPort 5173 -State Listen | Select-Object OwningProcess
+Get-Process -Id <PID>
+# Only after confirming this is the old project dev server:
+taskkill /PID <PID> /T /F
+python dev.py
+```
+
+The launcher now checks ports 8000 and 5173 before setup, fixes Vite to port 5173,
+and stops the child process tree on shutdown. It will not automatically terminate
+an existing server. A pip warning about leftover `~klearn` files after a successful
+install is separate from Vite's command lock.
+
+### SQLite “database is locked” during forecasts
+
+SQLite connections now use write-ahead logging (WAL), so model readers can take a
+consistent committed snapshot while the simulator writes, plus a 30-second busy
+timeout for short competing locks. Failed background writes close their database
+connection instead of potentially retaining a transaction lock. Both normal API
+connections and explicit model-training database paths use the same settings.
+
+After updating, stop all old API/seed/training processes and restart `python dev.py`
+once so the database can switch to WAL. Do not delete the database or its `-wal`
+/ `-shm` files; WAL files can contain committed data. Keep the SQLite database on
+a local disk, not a network share. Run `seed.py` only with the API stopped because
+it deliberately rebuilds the database.
+
+Regression: `cd backend && python -m unittest test_sqlite_forecast_lock -v`.

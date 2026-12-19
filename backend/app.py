@@ -78,6 +78,11 @@ class Writer(threading.Thread):
                 self._flush(conn, buf)
             except Exception:                              # never kill the writer; reconnect next round
                 traceback.print_exc()
+                if conn is not None:
+                    try:
+                        conn.rollback()
+                    finally:
+                        conn.close()
                 conn = None
             if self.q.empty():
                 self.idle.set()
