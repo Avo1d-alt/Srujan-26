@@ -11,8 +11,10 @@ HISTORY_TICKS = HISTORY_DAYS * 24 * 60 // DT_MIN
 P_SOURCE = 3.0                               # bar at the pump
 K_TRUNK, K_ZONE, K_SERVICE = 2.5e-6, 6e-6, 2e-5   # pressure drop = k * Q^2, bar per (L/min)^2
 FILL_FACTOR = 3.0                            # tank inlet rate = 3x the building's mean demand
-TANK_HOURS = 12                              # tank holds 12 h of mean demand
-FLOAT_CLOSE, FLOAT_OPEN = 95.0, 80.0         # float valve hysteresis, % level
+import os as _os
+# A timed pump (PUMP_SCHEDULE on, the live app's default) only supplies 4.5 h a day, so the tanks must hold a day's worth of the heavy daytime use.
+TANK_HOURS = 32 if _os.environ.get("PUMP_SCHEDULE", "0") != "0" else 12   # tank holds this many hours of mean demand
+FLOAT_CLOSE, FLOAT_OPEN = 95.0, 70.0         # float valve hysteresis, % level. Was 95/80 (tanks barely moved). Lower bands cost detection and break the fair-supply check; 70 keeps both
 
 # Hourly demand shape (00:00..23:00). Normalised to mean 1 below, so only the shape matters.
 # Night values are low but never zero: hostels and canteens really use water at night.
@@ -48,6 +50,26 @@ ZONES = {
     "B": dict(valve="V-B", meter="Z2", pipe="ZB", pos=(-15, 25)),
 }
 PUMP = dict(id="P1", pos=(-50, 0))
+# Timed supply: the pump only runs in these windows (hour, minute) -> (hour, minute), local campus time. 4.5 h a day in all, so while
+# a schedule is on the tank inlets (and the pump) are SCHED_BOOST times larger: the tanks must refill in a short window.
+SUPPLY_WINDOWS = [((8, 0), (9, 30)), ((16, 0), (17, 0)), ((21, 0), (23, 0))]
+SCHED_BOOST = 2.6
+
+
+def in_supply_window(t):
+    m = t.hour * 60 + t.minute
+    return any(a[0] * 60 + a[1] <= m < b[0] * 60 + b[1] for a, b in SUPPLY_WINDOWS)
+
+
+def next_supply_change(t):
+    """(minutes until the supply next switches, and whether it will then switch on)."""
+    m = t.hour * 60 + t.minute
+    edges = sorted([(a[0] * 60 + a[1], True) for a, _ in SUPPLY_WINDOWS] + [(b[0] * 60 + b[1], False) for _, b in SUPPLY_WINDOWS])
+    for e, on in edges:
+        if e > m:
+            return e - m, on
+    return edges[0][0] + 1440 - m, edges[0][1]
+
 PUMP_CAP = 1.2 * sum(b["fill_lpm"] for b in BUILDINGS)   # never the bottleneck in clean data
 MEAN_DEMAND = sum(b["mean_lpm"] for b in BUILDINGS)        # campus average use, L/min (supply limits are % of this)
 # Without fair sharing, water reaches the buildings nearest the pump first (the "tail-end" problem).

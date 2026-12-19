@@ -22,6 +22,16 @@ export type Msg = {
   new_alerts: Alert[]; new_actions: Action[]; open_alerts: Alert[]; faults: Fault[]
   totals: { litres_lost: number; rupees_lost: number; litres_saved: number }
   supply: { limit: number | null; fair: boolean; index: Record<string, number | null> }
+  community_notice?: { kind: 'notice' | 'clear'; ts: string; text: string } | null
+  pump_plan?: { scheduled: boolean; windows: string[]; in_window: boolean; next_change_min: number; next_is_on: boolean }
+}
+/** "Supplying now, until 09:30" / "Off, next supply 16:00" for the timed pump. */
+export function pumpPlanText(m: Msg | null | undefined) {
+  const pl = m?.pump_plan
+  if (!pl?.scheduled) return m?.pump === 'ON' ? 'Pump on' : 'Pump off'
+  const at = new Date(Date.parse(m!.sim_time + 'Z') + pl.next_change_min * 60000)
+  const hhmm = `${String(at.getUTCHours()).padStart(2, '0')}:${String(at.getUTCMinutes()).padStart(2, '0')}`
+  return pl.in_window ? `Supplying now, until ${hhmm}` : `Pump off, next supply ${hhmm}`
 }
 export type Building = { id: string; name: string; type: string; occupancy: number; zone: string; pos: [number, number]; tank_l: number; valve: string; pipe: string }
 export type Network = {

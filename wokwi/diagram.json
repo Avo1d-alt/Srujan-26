@@ -6,9 +6,14 @@
     { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 0, "left": 0, "attrs": {} },
     { "type": "board-ssd1306", "id": "oled", "top": -112, "left": 150, "attrs": { "i2cAddress": "0x3c" } },
     { "type": "wokwi-hc-sr04", "id": "probe", "top": -150, "left": -190, "attrs": { "distance": "60" } },
+    { "type": "wokwi-ds18b20", "id": "temp", "top": -40, "left": -330, "attrs": { "temperature": "25" } },
+    { "type": "wokwi-resistor", "id": "r3", "top": -60, "left": -250, "rotate": 90, "attrs": { "value": "4700" } },
     { "type": "wokwi-relay-module", "id": "relay", "top": 190, "left": 230, "attrs": { "transistor": "pnp" } },
     { "type": "wokwi-resistor", "id": "r1", "top": 230, "left": 330, "rotate": 90, "attrs": { "value": "330" } },
-    { "type": "wokwi-led", "id": "valveLed", "top": 300, "left": 340, "attrs": { "color": "limegreen", "label": "valve open" } },
+    { "type": "wokwi-led", "id": "valveLed", "top": 300, "left": 340, "attrs": { "color": "limegreen", "label": "line valve open" } },
+    { "type": "wokwi-relay-module", "id": "relayQ", "top": 340, "left": 230, "attrs": { "transistor": "pnp" } },
+    { "type": "wokwi-resistor", "id": "r2", "top": 380, "left": 330, "rotate": 90, "attrs": { "value": "330" } },
+    { "type": "wokwi-led", "id": "qLed", "top": 450, "left": 340, "attrs": { "color": "blue", "label": "source valve V-Q open" } },
     { "type": "wokwi-pushbutton", "id": "btn", "top": 120, "left": -120, "attrs": { "color": "blue", "label": "playback" } }
   ],
   "connections": [
@@ -25,6 +30,12 @@
     [ "probe:TRIG", "esp:5", "violet", [] ],
     [ "probe:ECHO", "esp:18", "gold", [] ],
 
+    [ "temp:VCC", "esp:3V3", "red", [] ],
+    [ "temp:GND", "esp:GND.1", "black", [] ],
+    [ "temp:DQ", "esp:4", "yellow", [] ],
+    [ "r3:1", "esp:3V3", "red", [] ],
+    [ "r3:2", "esp:4", "yellow", [] ],
+
     [ "relay:VCC", "esp:5V", "red", [] ],
     [ "relay:GND", "esp:GND.1", "black", [] ],
     [ "relay:IN", "esp:26", "purple", [] ],
@@ -33,11 +44,21 @@
     [ "r1:2", "valveLed:A", "green", [] ],
     [ "valveLed:C", "esp:GND.1", "black", [] ],
 
-    [ "btn:1.l", "esp:4", "blue", [] ],
+    [ "relayQ:VCC", "esp:5V", "red", [] ],
+    [ "relayQ:GND", "esp:GND.1", "black", [] ],
+    [ "relayQ:IN", "esp:25", "magenta", [] ],
+    [ "relayQ:COM", "esp:3V3", "red", [] ],
+    [ "relayQ:NO", "r2:1", "blue", [] ],
+    [ "r2:2", "qLed:A", "blue", [] ],
+    [ "qLed:C", "esp:GND.1", "black", [] ],
+
+    [ "btn:1.l", "esp:15", "blue", [] ],
     [ "btn:2.l", "esp:GND.3", "black", [] ],
 
     [ "esp:33", "esp:27", "gold", [] ],
-    [ "esp:25", "esp:34", "cyan", [] ]
+    [ "esp:14", "esp:32", "cyan", [] ],
+    [ "esp:16", "esp:34", "orange", [] ],
+    [ "esp:17", "esp:35", "green", [] ]
   ],
   "dependencies": {}
 }

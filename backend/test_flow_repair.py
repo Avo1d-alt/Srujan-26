@@ -1,5 +1,6 @@
 """Damage reduces delivery; repair releases owned isolation without a reload."""
 import os
+os.environ.setdefault("PUMP_SCHEDULE", "0")   # these tests assume the pump runs round the clock
 import tempfile
 import unittest
 from unittest.mock import patch

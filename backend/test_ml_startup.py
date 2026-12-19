@@ -1,3 +1,5 @@
+import os
+os.environ.setdefault("PUMP_SCHEDULE", "0")   # these tests assume the pump runs round the clock
 """Optional ML packages must not prevent the core API from importing."""
 import subprocess
 import sys

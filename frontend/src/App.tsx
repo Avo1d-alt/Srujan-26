@@ -10,6 +10,7 @@ import { Dashboard } from './Dashboard'
 import { SceneBoundary, webglAvailable, lowGpu } from './SceneBoundary'
 import { useT } from './i18n'
 import { Icon } from './Icon'
+import { body, shared, skyAt } from './daytime'
 import { COLORS, JOURNEY_HALF_W, journeyFreeW, layout, type Node } from './layout'
 import { live, useConnection, useLive, useNetwork, useTick, type Msg, type Network } from './live'
 
@@ -56,34 +57,50 @@ function Aim({ view }: { view: SceneView }) {
 
 /** Sky, fog and sun. Outdoors they follow the sim clock: day, dusk, night (jump to 02:00 goes dark). */
 function Lights({ outdoor, bench }: { outdoor: boolean; bench: boolean }) {
-  const { scene } = useThree()
+  const { scene, camera } = useThree()
   const amb = useRef<THREE.AmbientLight>(null!)
+  const hemi = useRef<THREE.HemisphereLight>(null!)
   const sun = useRef<THREE.DirectionalLight>(null!)
-  const c = useMemo(() => ({ day: new THREE.Color(COLORS.bg), bench: new THREE.Color('#e5e9e2'), night: new THREE.Color('#93B0C2'), warm: new THREE.Color('#ffd9b0'),
-    white: new THREE.Color('#ffffff'), bg: new THREE.Color(), cur: 1 }), [])
+  const sunDisc = useRef<THREE.Mesh>(null!)
+  const moonDisc = useRef<THREE.Mesh>(null!)
+  const c = useMemo(() => ({ sky: skyAt(12), bg: new THREE.Color(COLORS.bg), bench: new THREE.Color('#e5e9e2'), amb: 0.9, sun: 1.8, night: 0, dir: new THREE.Vector3() }), [])
   useFrame((_, dt) => {
-    let f = 1
-    if (outdoor && live.msg) {
-      const d = new Date(live.msg.sim_time)
-      const h = d.getHours() + d.getMinutes() / 60
-      f = Math.min(1, Math.max(0, (h - 5) / 2)) * Math.min(1, Math.max(0, (20 - h) / 2))
-    }
-    c.cur += (f - c.cur) * Math.min(1, dt * 3)
-    c.bg.lerpColors(c.night, bench ? c.bench : c.day, c.cur)
+    let hour = 12                                          // indoors (hardware, journey) it is always a bright day
+    if (outdoor && live.msg) { const d = new Date(live.msg.sim_time); hour = d.getHours() + d.getMinutes() / 60 }
+    const target = skyAt(hour)
+    const k = Math.min(1, dt * 3)
+    c.bg.lerp(bench ? c.bench : target.hor, k)
+    c.sky.light.lerp(target.light, k)
+    c.amb += (target.amb - c.amb) * k; c.sun += (target.sun - c.sun) * k; c.night += (target.night - c.night) * k
+    shared.night = c.night
     scene.background = c.bg
     if (scene.fog) (scene.fog as THREE.Fog).color.copy(c.bg)
-    amb.current.intensity = 0.62 + 0.28 * c.cur
-    sun.current.intensity = 0.75 + 1.05 * c.cur
-    sun.current.color.lerpColors(c.warm, c.white, c.cur)
+    amb.current.intensity = c.amb
+    hemi.current.intensity = 0.25 + 0.3 * (1 - c.night)
+    sun.current.intensity = c.sun
+    sun.current.color.copy(c.sky.light)
+    // the light comes from the sun by day and the moon by night, at the same place as in the dial
+    const b = body(hour), a = Math.PI * (1 - b.p)
+    c.dir.set(Math.cos(a), 0.1 + Math.sin(a) * 0.8, -0.35).normalize()
+    sun.current.position.copy(c.dir).multiplyScalar(110).setY(Math.max(14, c.dir.y * 110))
+    // the bodies themselves, far away and carried with the camera, so they are there whenever the sky is in view
+    for (const [mesh, show] of [[sunDisc.current, outdoor && b.day], [moonDisc.current, outdoor && !b.day]] as const) {
+      mesh.visible = show && c.dir.y > 0.04
+      mesh.position.copy(camera.position).addScaledVector(c.dir, 450)
+    }
+    sunDisc.current.scale.setScalar(1 + (1 - Math.min(1, c.dir.y * 3)) * 0.5)    // bigger and redder as it nears the horizon
+    ;(sunDisc.current.material as THREE.MeshBasicMaterial).color.copy(c.sky.light)
   })
   return (
     <>
       <fog attach="fog" args={[COLORS.bg, 120, 300]} />
       <ambientLight ref={amb} intensity={0.55} />
       {/* sky-to-ground bounce light: this is what stops the flat, cut-out look */}
-      <hemisphereLight args={['#EAF4FA', '#8FB88F', 0.55]} />
+      <hemisphereLight ref={hemi} args={['#EAF4FA', '#8FB88F', 0.55]} />
       <directionalLight ref={sun} position={[40, 80, 30]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}
         shadow-camera-left={-90} shadow-camera-right={90} shadow-camera-top={70} shadow-camera-bottom={-70} />
+      <mesh ref={sunDisc} renderOrder={-2}><sphereGeometry args={[16, 24, 16]} /><meshBasicMaterial color="#fff4c2" fog={false} toneMapped={false} depthWrite={false} /></mesh>
+      <mesh ref={moonDisc} renderOrder={-2}><sphereGeometry args={[12, 24, 16]} /><meshBasicMaterial color="#e9eeff" fog={false} toneMapped={false} depthWrite={false} /></mesh>
     </>
   )
 }
@@ -128,7 +145,7 @@ function Hud({ view, go, node, net, onAlert }: { view: View; go: (v: View) => vo
       </header>
       <aside className={`alerts ${shut ? 'shut' : ''} ${mobileAlerts ? 'mobile-open' : ''}`}>
         <h3 onClick={() => setShut(!shut)} title="click to show / hide">{tr('hud.alerts')} <span>{alerts.length + (sourceShut ? 1 : 0)}</span><Icon name={shut ? 'right' : 'down'} size={14} className="chev" /></h3>
-        {sourceShut && <button className="quality-side-incident" onClick={() => go('quality')}><b><i className="sev" />Source quality · V-Q closed</b><p>{m?.quality?.reason}</p><small>Inspect the water-quality station</small></button>}
+        {sourceShut && <button className="quality-side-incident" onClick={() => go('quality')}><b><i className="sev" />Source quality · V-Q closed</b><p>{m?.quality?.reason}</p><small>{m?.community_notice?.kind === 'notice' ? `Community told at ${m.community_notice.ts.slice(11, 16)}: do not drink tap water for now` : 'Inspect the water-quality station'}</small></button>}
         {alerts.length === 0 && !sourceShut && <p className="calm">{tr('hud.calm')}</p>}
         {alerts.slice().reverse().map((a) => (
           <div key={a.id} className={`alert ${a.severity}`} onClick={() => onAlert(a.id)} title="click for details">
@@ -187,10 +204,10 @@ export default function App() {
         onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 1.05 }}>
         <Lights outdoor={scene === 'campus'} bench={scene === 'hardware' || scene === 'combined'} />
 
-        <CameraControls ref={cam} makeDefault maxPolarAngle={Math.PI / 2.1} minDistance={2} maxDistance={220} />
+        <CameraControls ref={cam} makeDefault minPolarAngle={0} maxPolarAngle={Math.PI} minDistance={2} maxDistance={260} />
         <Aim view={scene} />
         <Suspense fallback={null}>
-          {net && scene === 'campus' && <Campus net={net} onOpenNode={openNode} />}
+          {net && scene === 'campus' && <Campus net={net} onOpenNode={openNode} onOpenQuality={() => go('quality')} />}
           {scene === 'hardware' && current && <Hardware node={current} />}
           {scene === 'combined' && current && <Combined node={current} />}
           {scene === 'journey' && <Journey />}

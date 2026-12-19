@@ -2,6 +2,7 @@
 Runs the real app in-process against a throwaway SQLite file."""
 import json
 import os
+os.environ.setdefault("PUMP_SCHEDULE", "0")   # these tests assume the pump runs round the clock
 import re
 import sys
 import tempfile

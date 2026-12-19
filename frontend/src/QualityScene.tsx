@@ -1,3 +1,4 @@
+import { useTheme } from './prefs'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls, useGLTF } from '@react-three/drei'
 import { Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -5,6 +6,7 @@ import * as THREE from 'three'
 import type { QualityState } from './qualityTypes'
 import { DEVICE_INFO } from './qualityTypes'
 import { SceneBoundary, lowGpu } from './SceneBoundary'
+import { ANA, GND, I2C, P5, PG, PROBE, SIG, V12, V5, WaterPipe, Pour, Wires, bundle, sampleLook, type Wire } from './HwKit'
 type V3 = [number, number, number]
 const METAL = '#acb7b5', BRASS = '#b89b50'
 
@@ -123,31 +125,54 @@ export function WaterTank({ q, running }: { q: QualityState; running: boolean })
 function Station({ q, selected, onSelect, running, onHover, hover }: { q: QualityState; selected: string | null; onSelect: (id: string) => void; running: boolean; onHover: (id: string | null) => void; hover: string | null }) {
   const interactive = (id: string, at: V3, children: ReactNode) => <Interactive id={id} at={at} selected={selected} hover={hover} onSelect={onSelect} onHover={onHover}>{children}</Interactive>
   const fallback = <Box at={[0, .1, 0]} size={[3, .15, 1.5]} color="#2d4035" />
+  const JAR: V3 = [-3, 0, -3.4], Z = -3.4
+  const look = sampleLook(q)
+  const spout: V3 = [JAR[0], 2.75, Z - 0.85]
+  const water = () => look.water
+  const inlet: V3[] = [[-7.5, .6, Z], [-5.6, .6, Z], [-5.6, 3.5, Z], [JAR[0], 3.5, Z], [JAR[0], 3.5, spout[2]], spout]
+  const closed = q.valve === 'CLOSED'
+  const wires = useMemo<Wire[]>(() => {
+    const B = .34
+    return [
+      ...bundle('tds', [[-6.9, -1.0], [-6.9, 1.1], [-.9, 1.1]], .4, B, 1, [{ k: 'sig', label: 'GPIO34 · TDS', color: ANA }, P5, PG], ['esp32', 'tds']),
+      ...bundle('turb', [[-2.95, -.8], [-2.95, .3], [-.3, .3], [-.3, .65]], .4, B, 2, [{ k: 'sig', label: 'GPIO35 · turbidity (10k/20k divider)', color: ANA }, P5, PG], ['esp32', 'turbidity']),
+      ...bundle('ds18', [[-1.6, -2.0], [.2, -2.0], [.2, .65]], null, B, 3, [{ k: 'dq', label: 'GPIO4 · DS18B20 (4.7k pull-up)', color: SIG }, P5, PG], ['esp32', 'temperature']),
+      { id: 'cable-tds', parts: ['tds', 'temperature'], label: 'TDS probe cable', color: PROBE, pts: [[-3.45, 2.95, -3.25], [-3.45, 3.25, -3.25], [-4.6, 3.25, -2.0], [-4.6, .07, -2.0], [-5.1, .07, -2.0], [-5.1, .07, -1.85]] },
+      { id: 'cable-turb', parts: ['turbidity', 'temperature'], label: 'turbidity probe cable', color: PROBE, pts: [[-2.8, 1.45, -2.8], [-2.8, 2.95, -2.8], [-2.6, 2.95, -2.1], [-2.6, .07, -2.1], [-2.0, .07, -2.1], [-2.0, .07, -1.45]] },
+      { id: 'cable-ds', parts: ['temperature'], label: 'DS18B20 cable', color: PROBE, pts: [[-2.55, 2.6, -3.6], [-2.55, 3.0, -3.6], [-1.6, 3.0, -2.0], [-1.6, .07, -2.0]] },
+      ...bundle('oled', [[-.7, 2.55], [-.7, 3.3], [-2.2, 3.3]], B, .3, 4, [{ k: 'gnd', color: GND }, { k: '5v', color: V5 }, { k: 'scl', label: 'GPIO22 · SCL', color: I2C }, { k: 'sda', label: 'GPIO21 · SDA', color: I2C }], ['esp32', 'oled'], -1),
+      ...bundle('relay', [[2.9, 2.0], [3.6, 2.0]], B, .45, 5, [{ k: 'in', label: 'GPIO26 → relay IN', color: SIG }, P5, PG], ['esp32', 'relay'], -1),
+      ...bundle('psu-relay', [[6.0, .35], [6.0, 1.5]], 1.1, .5, 6, [{ k: '12v', label: '+12 V → relay COM', color: V12 }], ['relay']),
+      ...bundle('relay-valve', [[4.6, 1.5], [4.6, -2.6], [3.25, -2.6], [3.25, -3.0]], .5, 1.3, 7, [{ k: '12v', label: 'relay NO → valve +', color: V12 }], ['relay', 'valve']),
+      ...bundle('valve-gnd', [[2.8, -3.8], [2.8, -4.5], [7.0, -4.5], [7.0, -1.15]], 1.3, .7, 6, [{ k: 'gnd', label: 'valve − → supply −', color: GND }], ['valve']),
+      ...bundle('psu-gnd', [[5.1, -.5], [2.4, -.5], [2.4, .65]], .7, B, 5, [{ k: 'gnd', label: 'supply − → ESP32 GND', color: GND }], ['esp32', 'relay']),
+    ]
+  }, [])
   return <group>
     <Box at={[0, -.3, 0]} size={[15, .35, 10]} color="#d7dfd7" />
-    <TextureLabel at={[-4.5, -.116, -4.2]} size={[4.2, .5]} text="Q-01 / WATER QUALITY STATION" />
-    <TextureLabel at={[-5, -.116, 4.3]} size={[3, .35]} text="ESP32 • ADC1 • 1-WIRE • I2C" />
+    <TextureLabel at={[-4.5, -.116, -4.6]} size={[4.2, .5]} text="Q-01 / WATER QUALITY STATION" />
+    <TextureLabel at={[3.4, -.116, 4.4]} size={[3, .35]} text="ESP32 • ADC1 • 1-WIRE • I2C" />
     {Array.from({ length: 15 }, (_, i) => <Box key={i} at={[-7 + i, -.115, 0]} size={[.008, .002, 9.8]} color="#b7c5b6" />)}
     {Array.from({ length: 10 }, (_, i) => <Box key={i} at={[0, -.113, -4.5 + i]} size={[14.8, .002, .008]} color="#b7c5b6" />)}
-    {interactive('esp32', [-1.5, 0, 1.1], <><SceneBoundary fallback={fallback}><Suspense fallback={fallback}><Model file="esp32" size={3.8} /></Suspense></SceneBoundary><mesh position={[-1.35, .25, .1]}><sphereGeometry args={[.045, 12, 12]} /><meshBasicMaterial color="#72bca0" /></mesh></>)}
-    {interactive('relay', [3.7, 0, 2.7], <SceneBoundary fallback={fallback}><Suspense fallback={fallback}><Model file="relay" size={2.8} /></Suspense></SceneBoundary>)}
-    {interactive('tds', [-4.5, 0, -2.15], <Module at={[0, 0, 0]} title="TDS METER V1.0" />)}
-    {interactive('turbidity', [-.7, 0, -2.65], <Module at={[0, 0, 0]} title="TURBIDITY INTERFACE" turbidity />)}
-    {interactive('temperature', [3.7, 0, -2.5], <WaterTank q={q} running={running} />)}
-    {interactive('valve', [4.8, 0, .45], <Solenoid closed={q.valve === 'CLOSED'} running={running} />)}
-    {interactive('oled', [-5, 0, 2.5], <><Box at={[0, .1, 0]} size={[2.6, .14, 2]} color="#2d5e83" /><Box at={[0, .23, .1]} size={[2.2, .18, 1.45]} color="#162229" /><TextureLabel at={[0, .327, .1]} size={[2.05, 1.3]} dark text={`${q.status}\nTDS ${q.reading.tds_ppm} ppm\nNTU ${q.reading.turbidity_ntu ?? 'NO DATA'}\nTEMP ${q.reading.temperature_c} C\nV-Q ${q.valve}`} />{[-1.1, 1.1].map((x) => [-.8, .8].map((z) => <Cylinder key={`${x}${z}`} at={[x, .2, z]} r={.065} h={.025} color={METAL} metal={.8} />))}</>)}
-    <Lead points={[[-3.65, .2, -2.1], [-3.2, 1.7, -3], [2.6, 3.2, -2.4], [3.25, 2.7, -2.35]]} color="#b9a04c" running={running} />
-    <Lead points={[[.2, .2, -2.6], [1.2, 1.5, -3.7], [3.8, 2.5, -1.9], [3.9, 1.4, -1.9]]} color="#4b797b" running={running} phase={.2} />
-    <Lead points={[[4.15, 2.7, -2.7], [3, 3.5, -1.5], [.2, 1.8, 1.3], [-.6, .2, 1.3]]} color="#6689a3" running={running} phase={.4} />
-    <Lead points={[[-2.7, .2, .6], [-4, .8, -.2], [-4.7, .15, -1.5]]} color="#bda752" running={running} phase={.6} />
-    <Lead points={[[-.3, .2, .6], [.8, .7, -.8], [-.3, .16, -2.2]]} color="#467c66" running={running} />
-    <Lead points={[[0, .2, 1.6], [1.5, 1.1, 3], [3, .2, 2.7]]} color="#ae6b53" running={running} phase={.3} />
-    <Lead points={[[4.6, .4, 2.7], [6.7, 1.1, 1.8], [5, 1.1, .45]]} color="#af604b" running={running} phase={.5} />
-    <Lead points={[[-2.8, .2, 1.5], [-3.5, .9, 3.8], [-5, .2, 3.2]]} color="#887ba0" running={running} phase={.7} />
+    {interactive('esp32', [1, 0, 1.6], <><SceneBoundary fallback={fallback}><Suspense fallback={fallback}><Model file="esp32" size={3.8} /></Suspense></SceneBoundary><mesh position={[-1.35, .25, .1]}><sphereGeometry args={[.045, 12, 12]} /><meshBasicMaterial color="#72bca0" /></mesh></>)}
+    {interactive('relay', [5.2, 0, 2.2], <SceneBoundary fallback={fallback}><Suspense fallback={fallback}><Model file="relay" size={2.8} /></Suspense></SceneBoundary>)}
+    {interactive('tds', [-5.5, 0, -1.0], <Module at={[0, 0, 0]} title="TDS METER V1.0" />)}
+    {interactive('turbidity', [-1.6, 0, -1.0], <Module at={[0, 0, 0]} title="TURBIDITY INTERFACE" turbidity />)}
+    {interactive('temperature', JAR, <WaterTank q={q} running={running} />)}
+    {interactive('valve', [3, .25, Z], <Solenoid closed={closed} running={running} />)}
+    {interactive('oled', [-3.5, 0, 3.2], <><Box at={[0, .1, 0]} size={[2.6, .14, 2]} color="#2d5e83" /><Box at={[0, .23, .1]} size={[2.2, .18, 1.45]} color="#162229" /><TextureLabel at={[0, .327, .1]} size={[2.05, 1.3]} dark text={`${q.status}\nTDS ${q.reading.tds_ppm} ppm\nNTU ${q.reading.turbidity_ntu ?? 'NO DATA'}\nTEMP ${q.reading.temperature_c} C\nV-Q ${q.valve}`} />{[-1.1, 1.1].map((x) => [-.8, .8].map((z) => <Cylinder key={`${x}${z}`} at={[x, .2, z]} r={.065} h={.025} color={METAL} metal={.8} />))}</>)}
+    {/* the water path: source in → over the glass and poured in → drain → valve → out to the campus tanks */}
+    <WaterPipe points={inlet} flowing={() => running} filled={() => true} color={water} />
+    <Pour at={spout} surfaceY={1.72} on={() => running} color={water} foam={() => look.foam} />
+    <WaterPipe points={[[JAR[0] + .95, .6, Z], [1.3, .6, Z]]} flowing={() => running && !closed} filled={() => true} color={water} />
+    <WaterPipe points={[[4.7, .6, Z], [7.5, .6, Z]]} flowing={() => running && !closed} filled={() => !closed} color={water} />
+    <Box at={[6.4, 0.12, -.6]} size={[2.4, .24, 1.5]} color="#3b4650" />
+    <Box at={[6.3, 0.55, -.4]} size={[2.4, 1.1, 1.5]} color="#3b4650" />
+    <Wires wires={wires} sel={selected} />
   </group>
 }
 
-const POSITIONS: Record<string, V3> = { esp32: [-1.5, .2, 1.1], tds: [-4.5, .2, -2.15], turbidity: [-.7, .2, -2.65], temperature: [3.7, 1, -2.5], valve: [4.8, .5, .45], relay: [3.7, .3, 2.7], oled: [-5, .2, 2.5] }
+const POSITIONS: Record<string, V3> = { esp32: [1, .2, 1.6], tds: [-5.5, .2, -1.0], turbidity: [-1.6, .2, -1.0], temperature: [-3, 1, -3.4], valve: [3, .5, -3.4], relay: [5.2, .3, 2.2], oled: [-3.5, .2, 3.2] }
 function Focus({ selected }: { selected: string | null }) {
   const { camera } = useThree()
   const controls = useThree((s) => s.controls) as unknown as { target: THREE.Vector3; update: () => void } | null
@@ -168,12 +193,18 @@ function Focus({ selected }: { selected: string | null }) {
   return null
 }
 
+function hoverReading(q: QualityState, id: string) {
+  const r = q.reading
+  return id === 'tds' ? `${r.tds_ppm} ppm` : id === 'turbidity' ? `${r.turbidity_ntu ?? 'NO DATA'} NTU` : id === 'temperature' ? `${r.temperature_c} °C` : id === 'valve' || id === 'relay' ? `V-Q ${q.valve}` : id === 'oled' ? q.status : `monitoring · ${q.status}`
+}
+
 export default function QualityScene({ q, selected, onSelect, running = true }: { q: QualityState; selected: string | null; onSelect: (id: string) => void; running?: boolean }) {
   const [hover, setHover] = useState<string | null>(null)
+  const { theme } = useTheme()
   useEffect(() => () => { document.body.style.cursor = '' }, [])
   return <div className="device-workbench"><Canvas shadows={!lowGpu} dpr={lowGpu ? 1 : [1, 1.5]} camera={{ position: [9, 12.8, 12], fov: 42 }}>
-    <color attach="background" args={['#e5e9e2']} /><ambientLight intensity={1.2} /><hemisphereLight args={['#faf9ed', '#a1ad9b', 1]} /><directionalLight position={[-5, 12, 6]} intensity={2.4} castShadow={!lowGpu} shadow-mapSize={[2048, 2048]} shadow-bias={-.0005} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} />
+    <color attach="background" args={[theme === 'dark' ? '#1a1e25' : '#e8edf3']} /><ambientLight intensity={1.2} /><hemisphereLight args={['#f4f7fb', '#9aa6b4', 1]} /><directionalLight position={[-5, 12, 6]} intensity={2.4} castShadow={!lowGpu} shadow-mapSize={[2048, 2048]} shadow-bias={-.0005} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} />
     <Station q={q} selected={selected} onSelect={onSelect} running={running} onHover={setHover} hover={hover} />
-    <OrbitControls makeDefault minDistance={7} maxDistance={26} maxPolarAngle={Math.PI / 2.15} target={[0, .3, -.1]} /><Focus selected={selected} />
-  </Canvas>{hover && <div className="device-hover-label">{DEVICE_INFO[hover].title}<span>Click to inspect</span></div>}</div>
+    <OrbitControls makeDefault minDistance={4} maxDistance={34} minPolarAngle={0} maxPolarAngle={Math.PI} target={[0, .3, -.1]} /><Focus selected={selected} />
+  </Canvas>{hover && <div className="device-hover-label"><b>{DEVICE_INFO[hover].title}</b><span>{DEVICE_INFO[hover].pin}</span><span className="hw-hover-live">{hoverReading(q, hover)}</span></div>}</div>
 }

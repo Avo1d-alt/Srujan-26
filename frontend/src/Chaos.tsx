@@ -61,10 +61,8 @@ export function Chaos({ net, autoShut = false }: { net: Network | null; autoShut
           </div>
         )}
         <div className="clockctl">
-          {[1, 12, 60].map((s) => <button key={s} className={m?.speed === s ? 'on' : ''} onClick={() => post('/api/sim', { speed: s })}>{s}×</button>)}
+          {[1, 2, 12, 60].map((s) => <button key={s} className={m?.speed === s ? 'on' : ''} onClick={() => post('/api/sim', { speed: s })}>{s}×</button>)}
           <button onClick={() => post('/api/sim', { paused: !m?.paused })}><Icon name={m?.paused ? 'play' : 'pause'} size={14} />{m?.paused ? 'Play' : 'Pause'}</button>
-          <button onClick={() => post('/api/sim', { jump_to: '02:00' })}><Icon name="moon" size={14} />02:00</button>
-          <button onClick={() => post('/api/sim', { jump_to: '08:00' })}><Icon name="sun" size={14} />08:00</button>
           <button className="danger" onClick={() => post('/api/reset')}><Icon name="reset" size={14} />Reset</button>
         </div>
         {(m?.faults.length ?? 0) > 0 && (

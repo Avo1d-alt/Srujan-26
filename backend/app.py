@@ -6,6 +6,7 @@ in ~1 s batches, so a slow network never slows the twin down.
 """
 import asyncio
 import copy
+import os
 import queue
 import threading
 import time
@@ -18,6 +19,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+os.environ.setdefault("PUMP_SCHEDULE", "1")   # the live app runs the timed pump; network.py reads this to size the tanks (before anything imports it)
 import db
 import network as N
 import notify
@@ -124,7 +126,10 @@ class Twin:
         self.sim, self.brain, self.ins, self.recent = copy.deepcopy(self.warm)
         self.quality = QualityStation()
         self.sim.quality_open = True
-        self.speed, self.paused = 12.0, False
+        self.community_notice, self._qvalve = None, "OPEN"
+        self.sim.schedule = os.environ.get("PUMP_SCHEDULE", "1") != "0"   # live run: the pump only supplies in the timed windows (PUMP_SCHEDULE=0 turns the timetable off)
+        self.sim.set_pump(self.sim.pump_enabled)
+        self.speed, self.paused = 2.0, False     # ticks per real second: one tick is 5 simulated minutes, so 2 = a day in 2.4 minutes (12 was an hour per second, too fast to read)
         self.pending_alerts, self.pending_actions = [], []
         self.writer.q.put(("reset", N.LIVE_START.isoformat()))
         self.last = self.message(self.sim.t, self.recent[-1][1], [], [])
@@ -171,10 +176,21 @@ class Twin:
         # Old balance windows must not carry a repaired fault into a new alert.
         self.brain._forget_recent()
 
+    def notify_community(self, ts):
+        """The source-water check shut (or reopened) the V-Q valve: tell the community, in each person's language."""
+        snap = self.quality.snapshot()
+        if snap["valve"] == self._qvalve:
+            return
+        self._qvalve = snap["valve"]
+        kind = "notice" if snap["valve"] == "CLOSED" else "clear"
+        text = notify.quality_notice(kind, snap, ts)
+        self.community_notice = dict(kind=kind, ts=ts, text=text)
+
     # ---- ticking ---------------------------------------------------------
     def tick(self):
         self.quality.step(iso(self.sim.t))
         self.sim.quality_open = self.quality.valve == "OPEN"
+        self.notify_community(iso(self.sim.t))
         expired = [f for f in self.sim.active if f['end'] and self.sim.t >= f['end']]
         for f in expired:
             self.sim.clear(f['id'])
@@ -212,10 +228,17 @@ class Twin:
         return dict(sim_time=iso(ts), speed=self.speed, paused=self.paused, readings=r,
                     physical_readings={**self.sim.truth.get("true", {}),
                                        **{"B" + i: flow for i, flow in self.sim.truth.get("inflow", {}).items()}},
-                    inlets=self.inlet_states(), valves=dict(self.sim.valves), pump="ON" if self.sim.pump_on else "OFF",
+                    inlets=self.inlet_states(), valves=dict(self.sim.valves), pump="ON" if self.sim.pump_on else "OFF", pump_plan=self.pump_plan(ts), community_notice=self.community_notice,
                     new_alerts=[public(a) for a in new], new_actions=[action_json(a) for a in acts],
                     open_alerts=[public(a) for a in self.brain.open.values()],
                     quality={k: v for k, v in self.quality.snapshot().items() if k != "history"}, faults=[fault_json(f) for f in self.sim.active], totals=self.totals(), supply=self.supply())
+
+    def pump_plan(self, ts=None):
+        """The pump timetable: the windows, whether it is following them, and when it next switches (simulation time)."""
+        ts = ts or self.sim.t
+        mins, on = N.next_supply_change(ts)
+        return dict(scheduled=self.sim.schedule, windows=[f"{a[0]:02d}:{a[1]:02d}-{b[0]:02d}:{b[1]:02d}" for a, b in N.SUPPLY_WINDOWS],
+                    in_window=N.in_supply_window(ts), next_change_min=mins, next_is_on=on)
 
     def supply(self):
         return dict(limit=self.sim.supply_limit, fair=self.sim.fair, index=self.ins.supply_index())
@@ -329,7 +352,7 @@ class Twin:
         # earlier in the demo doesn't decide which building looks worst served.
         base.active = [f for f in base.active if f["type"] == "supply_cut"]
         base.valves = {v: "OPEN" for v in base.valves}
-        base.pump_on = True
+        base.pump_enabled, base.pump_on, base.schedule = True, True, False   # the shortage what-if is about water volume, not the timetable
 
         def run(lim, fair):
             s = copy.deepcopy(base)
@@ -402,7 +425,8 @@ class ValveReq(BaseModel):
 
 
 class PumpReq(BaseModel):
-    on: bool
+    on: bool | None = None
+    schedule: bool | None = None
 
 
 class SupplyReq(BaseModel):
@@ -559,6 +583,14 @@ async def refill_building(building: str):
 
 @app.post("/api/pump")
 async def pump(req: PumpReq):
+    if req.schedule is not None:
+        twin.sim.schedule = req.schedule
+        twin.sim.set_pump(twin.sim.pump_enabled)
+        twin.refresh_physics()
+        if req.on is None:
+            return twin.pump_plan()
+    if req.on is None:
+        raise HTTPException(400, "send on and/or schedule")
     twin.sim.set_pump(req.on)
     act = twin.manual_action("start_pump" if req.on else "stop_pump", N.PUMP["id"])
     twin.refresh_physics()
@@ -694,6 +726,7 @@ async def quality_control(req: QualityReq):
     except ValueError as e:
         raise HTTPException(400, str(e))
     twin.sim.quality_open = twin.quality.valve == "OPEN"
+    twin.notify_community(iso(twin.sim.t))
     # Controls work while paused; readings retain their sample timestamps.
     twin.last = {**twin.last, "quality": {k: v for k, v in out.items() if k != "history"}}
     twin.writer.q.put(("quality", [(iso(twin.sim.t), out)]))

@@ -1,6 +1,7 @@
 """M3 done checks (PRD §18). Usage: python check_m3.py -> PASS/FAIL per check, exit 1 on any failure.
 Runs the real app in-process against a throwaway SQLite file seeded with the 30-day history."""
 import os
+os.environ.setdefault("PUMP_SCHEDULE", "0")   # these tests assume the pump runs round the clock
 import sys
 import tempfile
 import time

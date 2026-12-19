@@ -219,7 +219,14 @@ Hover a part for its name; click it for pins, a short explanation and the live r
 **Water quality** tabs are unchanged.
 
 Pins in the combined wiring: flow 27, pressure 32 (moved from 34, which now reads TDS), TDS 34, turbidity 35,
-DS18B20 4, line-valve relay 26, source-valve relay 25. The Wokwi sketch still uses the single-box pins.
+DS18B20 4, line-valve relay 26, source-valve relay 25. The Wokwi project in `wokwi/` uses these same pins.
+
+## Landing page
+
+`frontend/public/landing/index.html` is the project's landing page, served at `/landing/index.html` by the dev server. It uses the
+free Tallyhouse template by 8B (MIT, credited in `frontend/public/landing/CREDITS.md`) with our content: a sample one-page report,
+the 24-hour demand timeline and the detection results, all taken from the simulator and its benchmark. The request form is not
+connected to an inbox yet.
 
 ### Two supply network views
 

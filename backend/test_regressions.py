@@ -1,6 +1,7 @@
 """Focused reliability regressions. Run: python -m unittest test_regressions.py"""
 import asyncio
 import os
+os.environ.setdefault("PUMP_SCHEDULE", "0")   # these tests assume the pump runs round the clock
 import tempfile
 import unittest
 from datetime import timedelta

@@ -4,15 +4,25 @@
 import { RoundedBox, useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { CameraControls } from '@react-three/drei'
-import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { SceneBoundary } from './SceneBoundary'
 import { Box, Cylinder, Model, Solenoid } from './QualityScene'
 import { COLORS, type Node, type V3 } from './layout'
-import { live, useLive } from './live'
+import { live, post, pumpPlanText, useLive } from './live'
+import { hw, setHw, useHw, Wires, bundle, WaterPipe, Pour, hwSim, stepSim, HW_LOW, HW_HIGH, P5, PG, SIG, ANA, I2C, V12, V5, GND, PROBE, type Wire } from './HwKit'
+export { setHw, useHw }
 import { DEVICE_INFO } from './qualityTypes'
 
-export const val = (id?: string) => (id ? live.msg?.readings[id] ?? 0 : 0) || 0
+export const val = (id?: string) => {
+  if (id && hwSim.active) {                                  // the node box runs its own float-control simulation
+    if (id === hwSim.ids.flow) return hwSim.flow
+    if (id === hwSim.ids.pressure) return hwSim.pressure
+    if (id === hwSim.ids.level) return hwSim.level
+  }
+  return (id ? live.msg?.readings[id] ?? 0 : 0) || 0
+}
+export const nodeClosed = (n: Node) => (hwSim.active ? !(hwSim.open && hwSim.supply) : n.valve ? live.msg?.valves[n.valve] === 'CLOSED' : live.msg?.pump === 'OFF')
 const PIPE_Z = -2.6
 const PIPE_Y = 0.6
 
@@ -25,13 +35,6 @@ function canvasTex(w: number, h: number, draw: (c: CanvasRenderingContext2D) => 
   return t
 }
 
-// ---- selection state shared between the 3D scene and the 2D panel (hover, click-to-focus, tour, exploded view)
-const hw = { sel: null as string | null, hover: null as string | null }
-let snap = { ...hw }
-const subs = new Set<() => void>()
-export function setHw(p: Partial<typeof hw>) { Object.assign(hw, p); snap = { ...hw }; subs.forEach((f) => f()) }
-export const useHw = () => useSyncExternalStore((cb) => { subs.add(cb); return () => { subs.delete(cb) } }, () => snap)
-
 type PartInfo = { id: string; title: string; color: string; at: V3; text: string; how: string; pin: string; live: (n: Node) => string; level?: boolean }
 const f1 = (x: number) => x.toFixed(1)
 const PARTS: PartInfo[] = [
@@ -39,7 +42,7 @@ const PARTS: PartInfo[] = [
     text: 'A tiny Wi-Fi computer. It reads every sensor, decides, and sends one packet to the cloud every tick.',
     how: 'Reads GPIO 27/34/5/18, drives GPIO 26 (valve relay), publishes JSON over Wi-Fi. Blue LED blinks per packet.', pin: 'USB 5 V · 3V3 out',
     live: (n) => `last packet ${n.flow} · tick ${live.tick}` },
-  { id: 'oled', title: 'Screen · SSD1306', color: COLORS.i2c, at: [-5, 0.2, 2.5],
+  { id: 'oled', title: 'Screen · SSD1306', color: COLORS.i2c, at: [-1.5, 0.2, 4.6],
     text: 'A 0.96″ OLED that shows the readings on site, so a plumber can read the box without a phone.',
     how: 'Talks I2C (2 wires) to the ESP32; the picture is redrawn every tick.', pin: 'SDA 21 · SCL 22',
     live: (n) => `${f1(val(n.flow))} L/min · ${val(n.pressure).toFixed(2)} bar` },
@@ -54,11 +57,11 @@ const PARTS: PartInfo[] = [
   { id: 'valve', title: 'Water valve · solenoid', color: COLORS.power, at: [3, 0.8, -2.6],
     text: 'An electric tap. When the brain spots a burst it shuts this valve by itself, in seconds.',
     how: '12 V coil: powered = open, unpowered = closed (normally closed type). The relay switches the 12 V.', pin: 'via relay · GPIO 26',
-    live: (n) => (n.valve ? live.msg?.valves[n.valve] : live.msg?.pump) ?? '–' },
+    live: (n) => (hwSim.active ? (hwSim.open ? 'OPEN' : 'CLOSED') : (n.valve ? live.msg?.valves[n.valve] : live.msg?.pump) ?? '–') },
   { id: 'relay', title: 'Relay module', color: COLORS.i2c, at: [4.4, 0.3, 2.2],
     text: 'The ESP32 only makes 3.3 V, too weak for a valve. The relay is a switch the ESP32 flips to feed the valve 12 V.',
     how: 'GPIO 26 high → coil clicks → 12 V reaches the valve. LED: green = open, red = closed.', pin: 'IN GPIO 26',
-    live: (n) => ((n.valve ? live.msg?.valves[n.valve] : live.msg?.pump) === 'CLOSED' || live.msg?.pump === 'OFF' ? 'valve CLOSED' : 'valve OPEN') },
+    live: (n) => (nodeClosed(n) || (!hwSim.active && live.msg?.pump === 'OFF') ? 'valve CLOSED' : 'valve OPEN') },
   { id: 'level', title: 'Level sensor · JSN-SR04T', color: COLORS.i2c, at: [7, 1.5, 0.6], level: true,
     text: 'Sends a sound pulse down onto the water and times the echo. Longer echo = emptier tank.',
     how: 'Waterproof ultrasonic probe. distance = echo time × 343 m/s ÷ 2. ECHO is 5 V, so a divider drops it to 3.3 V.', pin: 'TRIG 5 · ECHO 18',
@@ -323,8 +326,8 @@ export function PressureSensor({ node }: { node: Node }) {
 
 /** H6 normally-closed 12 V solenoid valve (same model as the water-quality station). */
 export function Valve({ node }: { node: Node }) {
-  const m = useLive(400)
-  const closed = node.valve ? m?.valves[node.valve] === 'CLOSED' : m?.pump === 'OFF'
+  const m = useLive(150)
+  const closed = hwSim.active ? !hwSim.open : node.valve ? m?.valves[node.valve] === 'CLOSED' : m?.pump === 'OFF'
   return <group position={[3, 0.25, PIPE_Z]}><Solenoid closed={closed} running /></group>
 }
 
@@ -333,7 +336,7 @@ export function Valve({ node }: { node: Node }) {
 export function Relay({ node, at = [4.4, 0, 2.2], closedNow }: { node: Node; at?: V3; closedNow?: () => boolean }) {
   const relayLed = useRef<THREE.MeshStandardMaterial>(null!)
   useFrame(() => {
-    const closed = closedNow ? closedNow() : node.valve ? live.msg?.valves[node.valve] === 'CLOSED' : live.msg?.pump === 'OFF'
+    const closed = closedNow ? closedNow() : hwSim.active ? !hwSim.open : nodeClosed(node)
     relayLed.current.color.set(closed ? COLORS.alert : COLORS.ok)
     relayLed.current.emissive.set(closed ? COLORS.alert : COLORS.ok)
   })
@@ -384,8 +387,9 @@ export function Oled({ node, at = [-5, 0, 2.5], lines }: { node: Node; at?: V3; 
   const tex = useMemo(() => new THREE.CanvasTexture(cv), [cv])
   const seen = useRef(-1)
   useFrame(() => {
-    if (seen.current === live.tick) return
-    seen.current = live.tick
+    const stamp = hwSim.active ? Math.floor(performance.now() / 150) : live.tick
+    if (seen.current === stamp) return
+    seen.current = stamp
     const c = cv.getContext('2d')!
     c.fillStyle = '#102023'; c.fillRect(0, 0, 256, 162); c.fillStyle = '#a7dfc5'
     const rows = lines ? lines() : [`${node.flow}  ${val(node.flow).toFixed(1)} L/min`, `${val(node.pressure).toFixed(2)} bar`, node.level ? `Tank ${val(node.level).toFixed(0)}%` : (live.msg?.pump === 'ON' ? 'Pump ON' : 'Pump OFF')]
@@ -433,10 +437,41 @@ export function Current({ points, color, reverse = false, phase = 0 }: { points:
   )
 }
 
-const HOME: [number, number, number, number, number, number] = [10, 14, 14, 0, 0.3, 0]  // same as CAMERA.hardware in App.tsx
+const HOME: [number, number, number, number, number, number] = [6, 21, 17, 2.5, 0, 0.3]  // same as CAMERA.hardware in App.tsx
 const GRID = '#b7c5b6'
 
+
+/** Wires of the single-node box, laid flat in right-angle bundles: the same pin to pin routing as the combined circuit. */
+function nodeWires(hasLevel: boolean): Wire[] {
+  const B = 0.34, F = 2.05
+  const w: Wire[] = [
+    ...bundle('pressure', [[-1.0, -3.3], [-1.0, -3.6], [0.95, -3.6], [0.95, -1.2], [-0.6, -1.2], [-0.6, 0.15]], 2.7, B, 1, [{ k: 'sig', label: 'GPIO34 · pressure (analogue)', color: ANA }, P5, PG], ['esp32', 'pressure']),
+    ...bundle('flow', [[-3.7, -3.4], [-3.7, -4.2], [-7.6, -4.2], [-7.6, -0.7], [-1.5, -0.7], [-1.5, 0.15]], 1.9, B, 2, [{ k: 'sig', label: 'GPIO27 · flow pulses', color: SIG }, P5, PG], ['esp32', 'flow']),
+    ...bundle('oled', [[-2.2, F], [-2.2, 3.6]], B, 0.3, 1, [{ k: 'gnd', color: GND }, { k: '5v', color: V5 }, { k: 'scl', label: 'GPIO22 · SCL', color: I2C }, { k: 'sda', label: 'GPIO21 · SDA', color: I2C }], ['esp32', 'oled'], -1),
+    ...bundle('relay', [[0.4, 1.1], [2.7, 1.1], [2.7, 2.1]], B, 0.45, 2, [{ k: 'in', label: 'GPIO26 → relay IN', color: SIG }, P5, PG], ['esp32', 'relay'], -1),
+    ...bundle('psu-relay', [[8.8, -1.0], [8.6, -1.0], [8.6, 2.4], [6.0, 2.4]], 1.1, 0.5, 3, [{ k: '12v', label: '+12 V → relay COM', color: V12 }], ['relay']),
+    ...bundle('relay-valve', [[3.6, 1.5], [3.6, -1.7], [3.25, -1.7], [3.25, -2.2]], 0.5, 1.3, 4, [{ k: '12v', label: 'relay NO → valve +', color: V12 }], ['relay', 'valve']),
+    ...bundle('valve-gnd', [[3.0, -3.0], [3.0, -4.6], [8.6, -4.6], [8.6, -1.9], [8.8, -1.9]], 1.3, 0.7, 5, [{ k: 'gnd', label: 'valve − → supply −', color: GND }], ['valve']),
+    ...bundle('psu-gnd', [[8.8, -1.6], [8.3, -1.6], [8.3, -1.0], [0.2, -1.0], [0.2, 0.15]], 0.7, B, 6, [{ k: 'gnd', label: 'supply − → ESP32 GND', color: GND }], ['esp32', 'relay']),
+  ]
+  if (hasLevel) {
+    w.push({ id: 'cable-level', parts: ['level', 'esp32'], label: 'level sensor cable', color: PROBE, pts: [[7, 3.7, 0.6], [7, 4.0, 0.6], [7, 4.0, 1.8], [7, 0.07, 1.8]] },
+      ...bundle('level', [[7, 1.8], [7, 5.0], [0.0, 5.0], [0.0, F]], null, B, 0, [{ k: 'echo', label: 'GPIO18 · ECHO (5 V → divider)', color: SIG }, { k: 'trig', label: 'GPIO5 · TRIG', color: SIG }, P5, PG], ['esp32', 'level']))
+  }
+  return w
+}
+
 export function Hardware({ node }: { node: Node }) {
+  const wires = useMemo(() => nodeWires(!!node.level), [node.level])
+  useEffect(() => {
+    hwSim.ids = { flow: node.flow, pressure: node.pressure, level: node.level ?? '' }
+    return () => { hwSim.active = false }
+  }, [node])
+  useFrame(({ clock }, dt) => {
+    hwSim.active = hwSim.mode === 'sim' && !!node.level
+    hwSim.supply = live.msg?.pump_plan ? live.msg.pump === 'ON' : true
+    if (hwSim.active && !live.msg?.paused) stepSim(Math.min(dt, 0.1), clock.elapsedTime)
+  })
   const controls = useThree((st) => st.controls) as CameraControls | null
   const s = useHw()
   useEffect(() => {                              // fly to the selected part, or home when nothing is selected (also on first open: the canvas mounts after the tab click)
@@ -453,19 +488,24 @@ export function Hardware({ node }: { node: Node }) {
         {Array.from({ length: 12 }, (_, i) => <Box key={i} at={[1, -0.113, -5.5 + i]} size={[20.8, 0.002, 0.008]} color={GRID} />)}
       </group>
       <Part id="esp32"><Esp32 /></Part>
-      <MiniPipe node={node} />
       <Part id="flow"><FlowSensor node={node} /></Part>
       <Part id="pressure"><PressureSensor node={node} /></Part>
       <Part id="valve"><Valve node={node} /></Part>
       <Part id="relay"><Relay node={node} /></Part>
       {node.level && <Part id="level"><LevelSensor node={node} /></Part>}
-      <Part id="oled"><Oled node={node} /></Part>
-      <Current points={[[-3, 0.2, 0.5], [-3.8, 1.6, -0.8], [-4.6, 1.7, -2.4]]} color="#b9a04c" reverse />
-      <Current points={[[-1.7, 0.2, 0.4], [-1.7, 1.8, -1], [-1.5, 1.7, -2.4]]} color="#4b797b" phase={0.2} reverse />
-      <Current points={[[0, 0.2, 1.6], [1.6, 1.1, 3], [3.4, 0.2, 2.4]]} color="#ae6b53" phase={0.3} />
-      <Current points={[[5, 0.4, 2.2], [5.8, 1.3, 0], [3.4, 1.5, -2.2]]} color="#af604b" phase={0.5} />
-      <Current points={[[-2.8, 0.2, 1.5], [-3.5, 0.9, 3.8], [-5, 0.2, 3.2]]} color="#887ba0" phase={0.7} />
-      {node.level && <Current points={[[0.3, 0.2, 0.9], [3.5, 1.4, -0.2], [7.2, 3.2, 0.6]]} color="#6689a3" phase={0.4} reverse />}
+      <Part id="oled"><Oled node={node} at={[-1.5, 0, 4.6]} /></Part>
+      {/* the water runs through the sensors and the valve, then into the tank whose level the ultrasonic sensor reads */}
+      <WaterPipe points={[[-9, PIPE_Y, PIPE_Z], [1.3, PIPE_Y, PIPE_Z]]} radius={0.3}
+        flowing={() => !nodeClosed(node) && !live.msg?.paused} filled={() => true} color={() => '#58b6d0'} />
+      <WaterPipe points={[[4.7, PIPE_Y, PIPE_Z], [7, PIPE_Y, PIPE_Z], [7, 3.5, PIPE_Z], [7, 3.5, -0.35], [7, 3.05, -0.35]]} radius={0.3}
+        flowing={() => !nodeClosed(node) && !live.msg?.paused} filled={() => !nodeClosed(node)} color={() => '#58b6d0'} />
+      <Pour at={[7, 3.05, -0.35]} surfaceY={() => 0.1 + (2.6 * Math.max(0.03, val(node.level) / 100))} on={() => !nodeClosed(node) && !live.msg?.paused && val(node.level) < 99.5}
+        color={() => '#58b6d0'} foam={() => '#dff4fb'} />
+      <group position={[10, 0, -1.5]}>
+        <Box at={[0, 0.55, 0]} size={[2.4, 1.1, 1.5]} color="#3b4650" />
+        <Box at={[0, 1.12, 0]} size={[2.2, 0.06, 1.3]} color="#59656f" />
+      </group>
+      <Wires wires={wires} />
     </group>
   )
 }
@@ -503,6 +543,38 @@ function CircuitModal({ onClose }: { onClose: () => void }) {
   )
 }
 
+/** Explains the float-control loop and shows where the tank is inside its band. */
+function FloatPanel() {
+  const [, tick] = useState(0)
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 200); return () => clearInterval(id) }, [])
+  const sim = hwSim.mode === 'sim'
+  const lvl = hwSim.level
+  const state = !sim ? 'Showing the live campus tank' : hwSim.open ? (lvl >= HW_HIGH - 1 ? 'Nearly full: the valve is about to close' : 'Valve open: the tank is filling') : (lvl <= HW_LOW + 1 ? 'Nearly low: the valve is about to open' : 'Valve closed: the tank is full and being used')
+  return (
+    <aside className="combined-sample float-panel" aria-label="Float control">
+      <span className="lab-inspector-label">TANK FLOAT CONTROL</span>
+      {sim ? <>
+        <div className="float-gauge" aria-hidden="true">
+          <i className="float-fill" style={{ height: `${lvl}%` }} />
+          <i className="float-mark" style={{ bottom: `${HW_HIGH}%` }}><b>close {HW_HIGH}%</b></i>
+          <i className="float-mark" style={{ bottom: `${HW_LOW}%` }}><b>open {HW_LOW}%</b></i>
+        </div>
+        <div className="float-read"><b>{lvl.toFixed(0)}%</b><span className={hwSim.open ? 'good' : 'bad'}>{hwSim.open ? 'VALVE OPEN' : 'VALVE CLOSED'}</span></div>
+        <p>{state}</p>
+        <p className="float-pump">{pumpPlanText(live.msg)}<br /><small>Pump windows: {(live.msg?.pump_plan?.windows ?? []).join(' · ')}</small></p>
+        <ol>
+          <li>The ultrasonic sensor measures the water level.</li>
+          <li>At {HW_HIGH}% the ESP32 drops the relay and the valve closes.</li>
+          <li>Taps keep using water, so the level falls.</li>
+          <li>At {HW_LOW}% the relay pulls in and the valve opens again.</li>
+        </ol>
+        <small>{hwSim.cycles} full cycles so far</small>
+      </> : <p>{state}</p>}
+      <button onClick={() => { hwSim.mode = sim ? 'live' : 'sim' }}>{sim ? 'Show live campus data' : 'Run the float-control simulation'}</button>
+    </aside>
+  )
+}
+
 export function HardwareOverlay({ node, combined = false }: { node: Node; combined?: boolean }) {
   const m = useLive(400)
   const r = m?.readings ?? {}
@@ -520,7 +592,25 @@ export function HardwareOverlay({ node, combined = false }: { node: Node; combin
   return (
     <div className="hw2">
       {drawer === 'circuit' && <CircuitModal onClose={() => setDrawer(null)} />}
-      {hover && <div className="hw-hover">{hover.title}<span>Click to inspect</span></div>}
+      {combined && m?.quality && (
+        <aside className="combined-sample" aria-label="Water sample">
+          <span className="lab-inspector-label">WATER SAMPLE</span>
+          <select aria-label="Water sample" value={m.quality.preset} onChange={(e) => post('/api/quality', { operation: 'preset', value: e.target.value })}>
+            {[['clear', 'Clear water'], ['muddy', 'Muddy water'], ['salty', 'Salty water'], ['warm', 'Warm water'], ['sensor_dropout', 'Sensor dropout']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+          <ol>
+            <li>Water comes in along the pipe</li>
+            <li>It pours into the glass and the probes test it</li>
+            <li className={m.quality.valve === 'CLOSED' ? 'bad' : 'good'}>{m.quality.valve === 'CLOSED' ? 'Not good: the V-Q valve shuts' : 'Good: the V-Q valve lets it through'}</li>
+            <li>Good water flows on to the campus tanks</li>
+          </ol>
+          <small>{m.quality.reason}</small>
+          <small>{pumpPlanText(m)} · windows {(m.pump_plan?.windows ?? []).join(' · ')}</small>
+          {m.quality.valve === 'CLOSED' && <button disabled={!m.quality.can_acknowledge} onClick={() => post('/api/quality', { operation: 'acknowledge' })} title="Needs three good samples in a row">Acknowledge &amp; reopen V-Q</button>}
+        </aside>
+      )}
+      {!combined && node.level && <FloatPanel />}
+      {hover && <div className="hw-hover"><b>{hover.title}</b><span>{(combined && COMBINED_PINS[hover.id]) || hover.pin}</span><span className="hw-hover-live">{String(hover.live(node))}</span></div>}
       {p && (
         <aside className="lab-inspector" aria-label="Component inspector">
           <button className="lab-dismiss" onClick={() => setHw({ sel: null })} aria-label="Close">×</button>
@@ -532,6 +622,7 @@ export function HardwareOverlay({ node, combined = false }: { node: Node; combin
         </aside>
       )}
       <div className="hw-tools lab-tools">
+        {combined && <button className={hs.labels ? 'on' : ''} onClick={() => setHw({ labels: !hs.labels })}>Wire labels</button>}
         <button className={drawer === 'packet' ? 'on' : ''} onClick={() => toggle('packet')}>Packet</button>
         <button className={drawer === 'wiring' ? 'on' : ''} onClick={() => toggle('wiring')}>Wiring</button>
         <button onClick={() => toggle('circuit')}>Circuit</button>
