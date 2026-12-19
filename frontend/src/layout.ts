@@ -5,7 +5,7 @@ export type V3 = [number, number, number]
 export type Pipe = { id: string; flow: string; path: V3[]; valve?: string }
 export type Node = { id: string; label: string; pos: V3; flow: string; pressure: string; level?: string; valve?: string; building?: string }
 
-const Y = 0.45                     // pipes run just above the ground so judges can see them
+export const Y = 0.9               // pipe centre height: the pipe (radius 0.52) sits on its supports, clear of the ground
 export const HEADER = 12           // zone header pipes run at z = ±12
 export const JUNCTION: V3 = [-30, Y, 0]
 

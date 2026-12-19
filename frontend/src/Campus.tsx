@@ -6,18 +6,34 @@ import { Html, RoundedBox, useGLTF } from '@react-three/drei'
 import { useFrame } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { COLORS, alertMap, along, layout, pathLength, type Node, type Pipe, type V3 } from './layout'
+import { COLORS, Y as Y_PIPE, alertMap, along, layout, pathLength, type Node, type Pipe, type V3 } from './layout'
 import { live, type Building, type Network } from './live'
 import { shared } from './daytime'
 
 const val = (id?: string) => (id ? live.msg?.physical_readings?.[id] ?? live.msg?.readings[id] ?? 0 : 0) || 0
 const alerts = () => alertMap(live.msg?.open_alerts ?? [])
 
-function curve(path: V3[]) {
+/** The pipe's centre line with every corner replaced by a smooth bend, so the tube has no sharp vertex anywhere:
+ *  a straight run, a quadratic arc that starts and ends tangent to both runs, then the next straight run. */
+const ELBOW = 3.2
+function curve(path: V3[], radius = ELBOW) {
+  const P = path.map((p) => new THREE.Vector3(...p))
   const c = new THREE.CurvePath<THREE.Vector3>()
-  for (let i = 1; i < path.length; i++) c.add(new THREE.LineCurve3(new THREE.Vector3(...path[i - 1]), new THREE.Vector3(...path[i])))
+  let cur = P[0].clone()
+  for (let i = 1; i < P.length - 1; i++) {
+    const a = P[i - 1], b = P[i], d = P[i + 1]
+    const r = Math.min(radius, a.distanceTo(b) * 0.45, b.distanceTo(d) * 0.45)
+    const p1 = b.clone().add(a.clone().sub(b).normalize().multiplyScalar(r))
+    const p2 = b.clone().add(d.clone().sub(b).normalize().multiplyScalar(r))
+    if (cur.distanceTo(p1) > 1e-4) c.add(new THREE.LineCurve3(cur.clone(), p1))
+    c.add(new THREE.QuadraticBezierCurve3(p1, b.clone(), p2))
+    cur = p2
+  }
+  c.add(new THREE.LineCurve3(cur, P[P.length - 1].clone()))
   return c
 }
+/** True length of a 3D polyline (pathLength ignores height, which the riser pipes need). */
+const length3 = (path: V3[]) => path.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - path[i][0], p[1] - path[i][1], p[2] - path[i][2]), 0)
 
 // How far (0..1) the water has travelled along each pipe, and the level each building tank shows. Pipes start empty:
 // the water front leaves the pump at the real flow velocity, fills the trunk, then each zone header, then each building
@@ -55,40 +71,48 @@ function feeder(pipe: Pipe, all: Pipe[]): { id: string; frac: number } | null {
   return null
 }
 
-const TUBE_SEGMENTS = 96
 const RADIAL = () => (lowGpu ? 10 : 20)
 const PIPE_DIAMETER = (id: string) => (id === 'T1' ? 0.1 : id.startsWith('Z') ? 0.08 : 0.05)   // metres: trunk DN100, zone headers DN80, building branches DN50 (assumed)
 const VIS_SPEED = 10      // scene units advected per (m/s) of real water velocity, so slow pipes still read as moving
 
 /** Transparent inspection pipes: a continuous water body whose texture is advected at the real
  * velocity (Q / A), with a laminar or turbulent look from the Reynolds number. Flow stops with the live meter/clock. */
-function PipeRun({ pipe, all }: { pipe: Pipe; all: Pipe[] }) {
-  const parent = useMemo(() => feeder(pipe, all), [pipe, all])
+function PipeRun({ pipe, all, feed, supports = true }: { pipe: Pipe; all: Pipe[]; feed?: { id: string; frac: number }; supports?: boolean }) {
+  const parent = useMemo(() => feed ?? feeder(pipe, all), [pipe, all, feed])
   const radius = pipe.id === 'T1' ? .52 : pipe.id.startsWith('Z') ? .43 : .33
-  const len = pathLength(pipe.path)
+  const len = length3(pipe.path)
+  const segs = Math.min(700, Math.max(64, Math.round(len * 3)))        // enough rings that every bend is smooth
   const geometry = useMemo(() => {
     const c = curve(pipe.path)
     return {
-      shell: new THREE.TubeGeometry(c, TUBE_SEGMENTS, radius, RADIAL()),
-      water: new THREE.TubeGeometry(c, TUBE_SEGMENTS, radius * .82, RADIAL()),
+      c,
+      shell: new THREE.TubeGeometry(c, segs, radius, RADIAL(), false),
+      water: new THREE.TubeGeometry(c, segs, radius * .82, RADIAL(), false),
     }
-  }, [pipe, radius])
+  }, [pipe, radius, segs])
   useEffect(() => () => { geometry.shell.dispose(); geometry.water.dispose() }, [geometry])
   const mat = useRef<THREE.MeshStandardMaterial>(null!)
   const uniforms = useMemo(() => ({ travel: { value: 0 }, fillAmt: { value: 0 }, edgeW: { value: 0.01 }, time: { value: 0 }, turb: { value: 0 }, pipeLength: { value: len }, flowOn: { value: 0 }, tint: { value: new THREE.Color('#1086c8') } }), [len])
   uniforms.edgeW.value = 1.6 / len
   const diameter = PIPE_DIAMETER(pipe.id)
-  const joints = useMemo(() => {
-    const out: { position: V3; rotation: THREE.Quaternion }[] = []
-    for (let i = 1; i < pipe.path.length; i++) {
-      const a = new THREE.Vector3(...pipe.path[i - 1]), b = new THREE.Vector3(...pipe.path[i])
-      const direction = b.clone().sub(a).normalize()
-      const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction)
-      const count = Math.max(1, Math.ceil(a.distanceTo(b) / 10))
-      for (let j = 0; j <= count; j++) out.push({ position: a.clone().lerp(b, j / count).toArray() as V3, rotation })
+  // flanged couplings and supports are placed along the smoothed centre line, only on the straight stretches
+  const fittings = useMemo(() => {
+    const joints: { position: V3; rotation: THREE.Quaternion }[] = []
+    const pads: { position: V3; yaw: number }[] = []
+    const up = new THREE.Vector3(0, 1, 0)
+    const straight = (u: number) => geometry.c.getTangentAt(Math.max(0, u - .01)).dot(geometry.c.getTangentAt(Math.min(1, u + .01))) > .999
+    const every = (step: number, fn: (u: number, p: THREE.Vector3, t: THREE.Vector3) => void) => {
+      const n = Math.max(1, Math.round(len / step))
+      for (let i = 0; i <= n; i++) {
+        const u = i / n
+        if (!straight(u)) continue
+        fn(u, geometry.c.getPointAt(u), geometry.c.getTangentAt(u))
+      }
     }
-    return out
-  }, [pipe])
+    every(9, (_u, p, t) => joints.push({ position: p.toArray() as V3, rotation: new THREE.Quaternion().setFromUnitVectors(up, t) }))
+    if (supports) every(6, (_u, p, t) => { if (Math.abs(t.y) < .2 && p.y < 2) pads.push({ position: [p.x, 0, p.z], yaw: Math.atan2(t.x, t.z) }) })
+    return { joints, pads }
+  }, [geometry, len, supports])
   useFrame(({ clock }, dt) => {
     const st = alerts()[pipe.id]
     mat.current.color.set(st === 'alert' ? COLORS.alert : st === 'warn' ? COLORS.warn : '#285d7b')
@@ -113,7 +137,7 @@ function PipeRun({ pipe, all }: { pipe: Pipe; all: Pipe[] }) {
       FILL[pipe.id] = f = Math.min(1, Math.max(0, f))
       uniforms.fillAmt.value = f
       // only the filled stretch of the pipe is drawn: clip the water tube to the first f of its length
-      geometry.water.setDrawRange(0, Math.round(f * TUBE_SEGMENTS) * RADIAL() * 6)
+      geometry.water.setDrawRange(0, Math.round(f * segs) * RADIAL() * 6)
     }
     uniforms.time.value += Math.min(dt, .1)
     if (flowing) uniforms.travel.value += Math.sign(val(pipe.flow)) * U * VIS_SPEED * Math.min(dt, .1)
@@ -145,6 +169,10 @@ function PipeRun({ pipe, all }: { pipe: Pipe; all: Pipe[] }) {
                    + vec3(.03, .12, .2) * body * flowOn * 2.;
           col += vec3(.03, .14, .22) * pow(.5 + .5 * sin(x * .5 + sin(x * .11) * 2.), 3.) * flowOn;   // slugs of water travelling along
           col += vec3(.1, .2, .3) * pow(1. - nv, 3.);      // rim light
+          // aeration: as the water hurries on it entrains air, so bubbles and white water build up towards the outlet
+          float splashy = flowOn * (.2 + .8 * turb) * smoothstep(.15, 1., vUv.x);
+          float bub = smoothstep(.74, .86, n(vec2(x * 3.2, vUv.y * 15. + time * 3.)) * .7 + n(vec2(x * 7.1 + 3., vUv.y * 31. - time * 4.)) * .3);
+          col += vec3(.75, .9, 1.) * bub * splashy * .9;
           col = mix(col, vec3(.6, .8, .95), smoothstep(fillAmt - edgeW, fillAmt, vUv.x) * .7);   // foamy leading edge of the water front
           gl_FragColor = vec4(col, .86);
           #include <tonemapping_fragment>
@@ -155,9 +183,17 @@ function PipeRun({ pipe, all }: { pipe: Pipe; all: Pipe[] }) {
     <mesh geometry={geometry.shell} renderOrder={2}>
       <meshStandardMaterial ref={mat} color="#285d7b" transparent opacity={.32} roughness={.17} metalness={.25} depthWrite={false} />
     </mesh>
-    {joints.map((j, i) => <group key={i} position={j.position} quaternion={j.rotation}>
-      <mesh castShadow><cylinderGeometry args={[radius * 1.2, radius * 1.2, .2, 16, 1, true]} /><meshStandardMaterial color="#516d7c" metalness={.7} roughness={.28} side={THREE.DoubleSide} /></mesh>
-      {[-.12, .12].map((y) => <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[radius * 1.1, .035, 6, 16]} /><meshStandardMaterial color="#bfccd0" metalness={.75} roughness={.25} /></mesh>)}
+    {fittings.joints.map((j, i) => <group key={i} position={j.position} quaternion={j.rotation}>
+      <mesh castShadow><cylinderGeometry args={[radius * 1.2, radius * 1.2, .2, 20, 1, true]} /><meshStandardMaterial color="#516d7c" metalness={.28} roughness={.28} side={THREE.DoubleSide} /></mesh>
+      {[-.12, .12].map((y) => <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[radius * 1.1, .035, 6, 20]} /><meshStandardMaterial color="#bfccd0" metalness={.28} roughness={.25} /></mesh>)}
+      {/* bolt heads round the flange */}
+      {Array.from({ length: 8 }, (_, k) => <mesh key={k} position={[Math.cos(k * Math.PI / 4) * radius * 1.32, 0, Math.sin(k * Math.PI / 4) * radius * 1.32]}><cylinderGeometry args={[.06, .06, .3, 6]} /><meshStandardMaterial color="#2f3b43" metalness={.28} roughness={.4} /></mesh>)}
+    </group>)}
+    {/* concrete pedestals with a steel strap hold the pipe off the ground */}
+    {fittings.pads.map((q, i) => <group key={i} position={q.position} rotation={[0, q.yaw, 0]}>
+      <mesh position={[0, .17, 0]} castShadow receiveShadow><boxGeometry args={[1.5, .34, 1.1]} /><meshStandardMaterial color="#a3acb0" roughness={.95} /></mesh>
+      <mesh position={[0, .52, 0]}><boxGeometry args={[radius * 1.5, .3, .5]} /><meshStandardMaterial color="#6d7e87" metalness={.28} roughness={.4} /></mesh>
+      <mesh position={[0, Y_PIPE, 0]} rotation={[Math.PI / 2, 0, Math.PI / 2]}><torusGeometry args={[radius * 1.03, .05, 6, 20]} /><meshStandardMaterial color="#3b4850" metalness={.28} roughness={.35} /></mesh>
     </group>)}
   </group>
 }
@@ -313,6 +349,128 @@ function tankSurface() {
   return g
 }
 
+/** The steel tank on the roof: base plate, a frame of legs, rolled ribs, a rim, a ladder and an overflow pipe. */
+function TankFittings({ h }: { h: number }) {
+  const steel = { color: '#7c909c', metalness: .28, roughness: .35 }
+  return (
+    <group position={[2, h, 0]}>
+      <mesh position={[0, .15, 0]} receiveShadow><cylinderGeometry args={[1.75, 1.8, .3, 36]} /><meshStandardMaterial color="#93A9B6" metalness={.3} roughness={.6} /></mesh>
+      {[0, 1, 2, 3].map((i) => <mesh key={i} position={[Math.cos(i * Math.PI / 2 + .78) * 1.62, .18, Math.sin(i * Math.PI / 2 + .78) * 1.62]}><boxGeometry args={[.28, .36, .28]} /><meshStandardMaterial {...steel} /></mesh>)}
+      {[.55, 1.4, 2.25].map((y) => <mesh key={y} position={[0, y + .3, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[1.52, .045, 8, 48]} /><meshStandardMaterial {...steel} /></mesh>)}
+      <mesh position={[0, 2.62, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[1.5, .07, 10, 48]} /><meshStandardMaterial {...steel} /></mesh>
+      {/* ladder up the +x side */}
+      {[-.28, .28].map((z) => <mesh key={z} position={[1.66, 1.4, z]}><cylinderGeometry args={[.03, .03, 2.7, 6]} /><meshStandardMaterial {...steel} /></mesh>)}
+      {Array.from({ length: 8 }, (_, i) => <mesh key={i} position={[1.66, .3 + i * .33, 0]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.02, .02, .56, 5]} /><meshStandardMaterial {...steel} /></mesh>)}
+      {/* overflow pipe: a short spout through the wall near the top */}
+      <mesh position={[-1.7, 2.3, .8]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[.09, .09, .5, 10]} /><meshStandardMaterial {...steel} /></mesh>
+      <mesh position={[-1.95, 2.0, .8]}><cylinderGeometry args={[.09, .09, .6, 10]} /><meshStandardMaterial {...steel} /></mesh>
+    </group>
+  )
+}
+
+/** Air-handling boxes, a vent stack and a roof hatch, so the roof is more than a flat lid. */
+function RoofKit({ h }: { h: number }) {
+  const fan = useRef<THREE.Group>(null!)
+  useFrame((_, dt) => { if (fan.current) fan.current.rotation.y += dt * 5 })
+  return (
+    <group position={[0, h, 0]}>
+      {[[-2.6, 2], [-2.6, -.4]].map(([x, z], i) => (
+        <group key={i} position={[x, .5, z]}>
+          <RoundedBox args={[1.6, 1, 1.3]} radius={.08} castShadow><meshStandardMaterial color="#b9c4cb" metalness={.4} roughness={.5} /></RoundedBox>
+          <mesh position={[0, .51, 0]}><cylinderGeometry args={[.46, .46, .06, 20]} /><meshStandardMaterial color="#2c353b" /></mesh>
+          <group ref={i === 0 ? fan : undefined} position={[0, .56, 0]}>{[0, 1, 2].map((k) => <mesh key={k} rotation={[0, k * 2.09, 0]} position={[.18, 0, 0]}><boxGeometry args={[.34, .02, .1]} /><meshStandardMaterial color="#8a979f" /></mesh>)}</group>
+          {[-.3, -.1, .1, .3].map((y) => <mesh key={y} position={[.81, y, 0]}><boxGeometry args={[.02, .05, 1]} /><meshStandardMaterial color="#8f9ba2" /></mesh>)}
+        </group>
+      ))}
+      <mesh position={[-1.4, .9, -2.6]} castShadow><cylinderGeometry args={[.16, .16, 1.8, 12]} /><meshStandardMaterial color="#9fb0ba" metalness={.5} roughness={.4} /></mesh>
+      <mesh position={[-1.4, 1.85, -2.6]}><coneGeometry args={[.3, .22, 12]} /><meshStandardMaterial color="#6f8390" metalness={.5} roughness={.4} /></mesh>
+      <mesh position={[1.2, .12, -3]}><boxGeometry args={[1.1, .24, 1.1]} /><meshStandardMaterial color="#8a979f" /></mesh>
+    </group>
+  )
+}
+
+/** Where the water finally goes: a riser climbs the wall from the branch pipe, bends over the roof and pours into the tank.
+ *  The pipe uses the same smooth bends and flowing water as the rest of the network; the pour, splash and ripples start only
+ *  once the water front has reached the spout. */
+function TankInlet({ b, h, sgn }: { b: Building; h: number; sgn: number }) {
+  const outletY = h + 3.05
+  const riser = useMemo<Pipe>(() => ({
+    id: b.pipe + '~R', flow: 'B' + b.id, valve: b.valve,
+    path: [[0, Y_PIPE, -sgn * 4], [0, h + 3.5, -sgn * 4], [2, h + 3.5, -sgn * 4], [2, h + 3.5, 0], [2, outletY, 0]],
+  }), [b, h, sgn, outletY])
+  const feed = useMemo(() => ({ id: b.pipe, frac: 1 }), [b.pipe])
+  const N = lowGpu ? 14 : 40
+  const pts = useRef<THREE.Points>(null!)
+  const stream = useRef<THREE.Mesh>(null!)
+  const rings = useRef<(THREE.Mesh | null)[]>([])
+  const st = useMemo(() => ({ pos: new Float32Array(N * 3), vel: new Float32Array(N * 3), alive: new Uint8Array(N), ring: [0, .5] }), [N])
+  useFrame((_, dt) => {
+    const d = Math.min(dt, .05)
+    const flowing = (FILL[riser.id] ?? 0) >= .98 && val('B' + b.id) > .5 && !live.msg?.paused && live.msg?.pump !== 'OFF'
+      && (!b.valve || live.msg?.valves[b.valve] !== 'CLOSED')
+    const lvl = SHOWN[b.id] ?? 0
+    const sy = h + .3 + 2.2 * lvl
+    const power = THREE.MathUtils.clamp(val('B' + b.id) / 60, .25, 1)
+    // the falling stream, from the spout down to the water (or the tank floor when it is empty)
+    stream.current.visible = flowing
+    if (flowing) {
+      const hh = Math.max(.05, outletY - .05 - sy)
+      stream.current.scale.set(.6 + .5 * power, hh, .6 + .5 * power)
+      stream.current.position.set(2, sy + hh / 2, 0)
+    }
+    // splash droplets thrown up where the stream lands, falling back under gravity
+    for (let i = 0; i < N; i++) {
+      if (st.alive[i]) {
+        st.vel[i * 3 + 1] -= 9.8 * d
+        st.pos[i * 3] += st.vel[i * 3] * d; st.pos[i * 3 + 1] += st.vel[i * 3 + 1] * d; st.pos[i * 3 + 2] += st.vel[i * 3 + 2] * d
+        if (st.pos[i * 3 + 1] < sy) st.alive[i] = 0
+      } else if (flowing && Math.random() < .35) {
+        const a = Math.random() * Math.PI * 2, sp = (.5 + Math.random() * 1.1) * (.7 + .6 * power)
+        st.alive[i] = 1
+        st.pos[i * 3] = 2 + Math.cos(a) * .1; st.pos[i * 3 + 1] = sy; st.pos[i * 3 + 2] = Math.sin(a) * .1
+        st.vel[i * 3] = Math.cos(a) * sp; st.vel[i * 3 + 1] = (2 + Math.random() * 2.4) * (.7 + .5 * power); st.vel[i * 3 + 2] = Math.sin(a) * sp
+      } else st.pos[i * 3 + 1] = -50
+    }
+    const g = pts.current.geometry as THREE.BufferGeometry
+    ;(g.attributes.position as THREE.BufferAttribute).needsUpdate = true
+    // ripples spreading from the point of impact
+    rings.current.forEach((m, i) => {
+      if (!m) return
+      m.visible = flowing
+      if (!flowing) return
+      st.ring[i] = (st.ring[i] + d * .9 * (.6 + power)) % 1
+      const r = .15 + st.ring[i] * 1.15
+      m.scale.set(r, r, r)
+      m.position.set(2, sy + .02, 0)
+      ;(m.material as THREE.MeshBasicMaterial).opacity = (1 - st.ring[i]) * .6
+    })
+  })
+  return (
+    <group>
+      <PipeRun pipe={riser} all={[]} feed={feed} supports={false} />
+      <mesh position={[0, Y_PIPE, -sgn * 4]} castShadow><sphereGeometry args={[.44, 20, 14]} /><meshStandardMaterial color="#516d7c" metalness={.28} roughness={.3} /></mesh>
+      {/* a spout where the riser ends, and posts that carry the run across the roof */}
+      <mesh position={[2, outletY + .02, 0]}><cylinderGeometry args={[.42, .38, .16, 20]} /><meshStandardMaterial color="#516d7c" metalness={.28} roughness={.3} /></mesh>
+      {[[2, -sgn * 2], [0, -sgn * 4]].map(([x, z], i) => (
+        <mesh key={i} position={[x, h + (i ? 1.5 : 1.7), z]}><cylinderGeometry args={[.07, .07, i ? 3 : 3.4, 8]} /><meshStandardMaterial color="#5f717b" metalness={.28} roughness={.4} /></mesh>
+      ))}
+      <mesh ref={stream} renderOrder={4}>
+        <cylinderGeometry args={[.11, .09, 1, 10, 1, true]} />
+        <meshStandardMaterial color="#cdeefa" transparent opacity={.72} roughness={.05} emissive="#4fa6c4" emissiveIntensity={.25} depthWrite={false} />
+      </mesh>
+      <points ref={pts} frustumCulled={false} renderOrder={5}>
+        <bufferGeometry><bufferAttribute attach="attributes-position" args={[st.pos, 3]} /></bufferGeometry>
+        <pointsMaterial color="#e6f8ff" size={.13} sizeAttenuation transparent opacity={.9} depthWrite={false} />
+      </points>
+      {[0, 1].map((i) => (
+        <mesh key={i} ref={(m) => { rings.current[i] = m }} rotation={[-Math.PI / 2, 0, 0]} renderOrder={4}>
+          <ringGeometry args={[.9, 1, 40]} /><meshBasicMaterial color="#e6f8ff" transparent depthWrite={false} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
 function BuildingBlock({ b }: { b: Building }) {
   const { obj, h } = useBuildingModel(b.id)
   const surfaceGeometry = useMemo(tankSurface, [])
@@ -327,9 +485,10 @@ function BuildingBlock({ b }: { b: Building }) {
   const label = useRef<HTMLDivElement>(null!)
   const tag = useRef({ inn: 0, use: 0, state: 'idle' as 'fill' | 'drain' | 'full' | 'idle' | 'wait', hold: 0, html: '' })
   const [x, z] = b.pos
+  const sgn = z < 0 ? -1 : 1
   useFrame(({ clock }, dt) => {
     const actual = THREE.MathUtils.clamp(val('L' + b.id) / 100, 0, 1)
-    if ((FILL[b.pipe] ?? 0) >= 0.98) TANK_ON.add(b.id)             // water has reached the inlet: the tank can start filling
+    if ((FILL[b.pipe + '~R'] ?? 0) >= 0.98) TANK_ON.add(b.id)             // water has reached the inlet: the tank can start filling
     const target = TANK_ON.has(b.id) ? actual : 0
     const from = SHOWN[b.id] ?? (TANK_ON.has(b.id) ? actual : 0)
     const step = target - from
@@ -388,11 +547,11 @@ function BuildingBlock({ b }: { b: Building }) {
       </mesh>
       {/* rooftop tank: glass shell + water column at the live level */}
       <mesh position={[2, h + 1.4, 0]} castShadow>
-        <cylinderGeometry args={[1.5, 1.5, 2.4, 24, 1, true]} />
+        <cylinderGeometry args={[1.5, 1.5, 2.4, 32, 1, true]} />
         <meshStandardMaterial color="#A9C4D2" transparent opacity={0.17} roughness={.12} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <mesh ref={water} position={[2, h + 1.4, 0]}>
-        <cylinderGeometry args={[1.38, 1.38, 2.2, 28]} />
+        <cylinderGeometry args={[1.38, 1.38, 2.2, 32]} />
         <meshStandardMaterial ref={waterMat} color={COLORS.water} transparent opacity={0.62}
           roughness={0.12} metalness={0.06} depthWrite={false} />
       </mesh>
@@ -402,7 +561,9 @@ function BuildingBlock({ b }: { b: Building }) {
         <meshStandardMaterial ref={surfMat} color="#72cbd9" emissive="#24879e" emissiveIntensity={0.12}
           transparent opacity={0.7} roughness={0.05} metalness={0.1} toneMapped={false} />
       </mesh>
-      <mesh position={[2, h + 0.15, 0]}><cylinderGeometry args={[1.6, 1.6, 0.3, 24]} /><meshStandardMaterial color="#93A9B6" /></mesh>
+      <TankFittings h={h} />
+      <TankInlet b={b} h={h} sgn={sgn} />
+      <RoofKit h={h} />
       <Html position={[0, h + 4.2, 0]} center distanceFactor={60} zIndexRange={[10, 0]}>
         <div ref={label} className="tag" />
       </Html>
@@ -413,37 +574,79 @@ function BuildingBlock({ b }: { b: Building }) {
 function Valve({ id, pos }: { id: string; pos: V3 }) {
   const wheel = useRef<THREE.Group>(null!)
   const mat = useRef<THREE.MeshStandardMaterial>(null!)
+  const lamp = useRef<THREE.MeshStandardMaterial>(null!)
   const target = useRef(0)
   useFrame((_, dt) => {
     const closed = live.msg?.valves[id] === 'CLOSED'
     target.current = closed ? Math.PI / 2 : 0
     wheel.current.rotation.y += (target.current - wheel.current.rotation.y) * Math.min(1, dt * 4)
     mat.current.color.set(closed ? COLORS.alert : COLORS.ok)
+    lamp.current.color.set(closed ? COLORS.alert : COLORS.ok); lamp.current.emissive.set(closed ? COLORS.alert : COLORS.ok)
   })
+  const brass = { color: '#b08d57', metalness: .28, roughness: .3 }
+  const steel = { color: '#5d6e78', metalness: .28, roughness: .3 }
   return (
     <group position={pos}>
-      <mesh castShadow><boxGeometry args={[0.9, 0.9, 0.9]} /><meshStandardMaterial color="#b08d57" metalness={0.6} roughness={0.35} /></mesh>
-      <mesh position={[0, 0.8, 0]}><cylinderGeometry args={[0.08, 0.08, 0.7]} /><meshStandardMaterial color="#555" /></mesh>
-      <group ref={wheel} position={[0, 1.2, 0]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.55, 0.09, 8, 24]} /><meshStandardMaterial ref={mat} color={COLORS.ok} /></mesh>
-        <mesh><boxGeometry args={[1.1, 0.08, 0.08]} /><meshStandardMaterial color="#444" /></mesh>
+      {/* a gate valve in line with the pipe: flanged body, bonnet, rising stem, yoke and hand wheel */}
+      <mesh rotation={[Math.PI / 2, 0, 0]} castShadow><cylinderGeometry args={[.62, .62, 1.3, 24]} /><meshStandardMaterial {...brass} /></mesh>
+      <mesh position={[0, .45, 0]} castShadow><sphereGeometry args={[.7, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2]} /><meshStandardMaterial {...brass} /></mesh>
+      {[-.7, .7].map((z) => <mesh key={z} position={[0, 0, z]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.82, .82, .14, 24]} /><meshStandardMaterial {...steel} /></mesh>)}
+      {[-.7, .7].map((z) => Array.from({ length: 6 }, (_, k) => <mesh key={`${z}${k}`} position={[Math.cos(k * 1.047) * .7, Math.sin(k * 1.047) * .7, z]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.05, .05, .24, 6]} /><meshStandardMaterial color="#2f3b43" metalness={.28} roughness={.4} /></mesh>))}
+      <mesh position={[0, 1.15, 0]}><cylinderGeometry args={[.32, .4, .55, 16]} /><meshStandardMaterial {...steel} /></mesh>
+      <mesh position={[0, 1.7, 0]}><cylinderGeometry args={[.07, .07, .9, 8]} /><meshStandardMaterial color="#c9d2d7" metalness={.28} roughness={.25} /></mesh>
+      {[-.3, .3].map((x) => <mesh key={x} position={[x, 1.45, 0]}><boxGeometry args={[.07, .9, .07]} /><meshStandardMaterial {...steel} /></mesh>)}
+      <mesh position={[0, 1.92, 0]}><boxGeometry args={[.7, .07, .07]} /><meshStandardMaterial {...steel} /></mesh>
+      <group ref={wheel} position={[0, 2.12, 0]}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[.55, .07, 10, 32]} /><meshStandardMaterial ref={mat} color={COLORS.ok} roughness={.5} /></mesh>
+        {[0, 1, 2].map((k) => <mesh key={k} rotation={[0, k * Math.PI / 3, 0]}><boxGeometry args={[1.08, .06, .06]} /><meshStandardMaterial color="#444" metalness={.28} roughness={.4} /></mesh>)}
+        <mesh><cylinderGeometry args={[.1, .1, .12, 12]} /><meshStandardMaterial color="#444" metalness={.28} /></mesh>
       </group>
-      <Html position={[0, 2, 0]} center distanceFactor={60} zIndexRange={[10, 0]}><div className="mini">{id}</div></Html>
+      <mesh position={[.55, 1.1, 0]}><sphereGeometry args={[.09, 12, 8]} /><meshStandardMaterial ref={lamp} color={COLORS.ok} emissive={COLORS.ok} emissiveIntensity={1.2} toneMapped={false} /></mesh>
+      <Html position={[0, 3.1, 0]} center distanceFactor={60} zIndexRange={[10, 0]}><div className="mini">{id}</div></Html>
     </group>
   )
 }
 
 function Pump({ at }: { at: V3 }) {
-  const rotor = useRef<THREE.Mesh>(null!)
-  useFrame((_, dt) => { if (live.msg?.pump === 'ON') rotor.current.rotation.x += dt * 12 })
+  const rotor = useRef<THREE.Group>(null!)
+  const lamp = useRef<THREE.MeshStandardMaterial>(null!)
+  useFrame((_, dt) => {
+    const on = live.msg?.pump === 'ON'
+    if (on) rotor.current.rotation.x += dt * 14
+    lamp.current.color.set(on ? COLORS.ok : COLORS.alert); lamp.current.emissive.set(on ? COLORS.ok : COLORS.alert)
+  })
+  const steel = { color: '#6c7f8b', metalness: .28, roughness: .35 }
+  const blue = { color: '#2f6fb0', metalness: .5, roughness: .4 }
   return (
     <group position={at}>
-      <RoundedBox args={[6, 3, 5]} radius={0.3} position={[0, 1.5, 0]} castShadow><meshStandardMaterial color="#8CA3B1" /></RoundedBox>
-      <mesh position={[3.2, 1.5, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[1.1, 1.1, 1.4, 24]} /><meshStandardMaterial color="#2f6fb0" metalness={0.4} /></mesh>
-      <mesh ref={rotor} position={[4, 1.5, 0]}>
-        <boxGeometry args={[0.15, 1.8, 0.3]} /><meshStandardMaterial color="#F0B53A" />
-      </mesh>
-      <Html position={[0, 4.4, 0]} center distanceFactor={60} zIndexRange={[10, 0]}><div className="tag"><b>Pump P1</b><span>Municipal supply</span></div></Html>
+      {/* base plate on a concrete pad */}
+      <mesh position={[0, .12, 0]} receiveShadow castShadow><boxGeometry args={[9.5, .24, 5.4]} /><meshStandardMaterial color="#a3acb0" roughness={.95} /></mesh>
+      <mesh position={[.2, .38, 0]} castShadow><boxGeometry args={[8, .28, 3.4]} /><meshStandardMaterial {...steel} /></mesh>
+      {/* motor: a finned drum with an end cap and a terminal box */}
+      <mesh position={[-2.2, 1.65, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[1.25, 1.25, 3.2, 32]} /><meshStandardMaterial {...blue} /></mesh>
+      {Array.from({ length: 9 }, (_, i) => <mesh key={i} position={[-3.5 + i * .34, 1.65, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[1.32, 1.32, .08, 32]} /><meshStandardMaterial {...blue} /></mesh>)}
+      <mesh position={[-4, 1.65, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[1.0, 1.1, .5, 24]} /><meshStandardMaterial color="#1d4f86" metalness={.5} roughness={.5} /></mesh>
+      <RoundedBox args={[1.2, .7, 1]} radius={.08} position={[-2.2, 3.05, 0]}><meshStandardMaterial {...steel} /></RoundedBox>
+      <mesh position={[-2.2, 3.45, .2]}><sphereGeometry args={[.1, 10, 8]} /><meshStandardMaterial ref={lamp} color={COLORS.ok} emissive={COLORS.ok} emissiveIntensity={1.4} toneMapped={false} /></mesh>
+      {/* coupling guard with the turning shaft inside */}
+      <mesh position={[0, 1.65, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[.85, .85, 1.2, 24, 1, true]} /><meshStandardMaterial color="#F0B53A" transparent opacity={.5} side={THREE.DoubleSide} /></mesh>
+      <group ref={rotor} position={[0, 1.65, 0]}>
+        <mesh rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[.28, .28, 1.3, 12]} /><meshStandardMaterial color="#d7dde0" metalness={.28} roughness={.2} /></mesh>
+        <mesh><boxGeometry args={[.5, 1.4, .16]} /><meshStandardMaterial color="#c4472f" /></mesh>
+      </group>
+      {/* volute casing, the intake and the discharge into the trunk main */}
+      <mesh position={[1.9, 1.65, 0]} rotation={[0, 0, Math.PI / 2]} castShadow><cylinderGeometry args={[1.4, 1.4, 1.5, 32]} /><meshStandardMaterial color="#8ca3b1" metalness={.28} roughness={.35} /></mesh>
+      <mesh position={[1.9, 1.65, 0]} rotation={[0, 0, Math.PI / 2]}><torusGeometry args={[1.4, .1, 10, 32]} /><meshStandardMaterial {...steel} /></mesh>
+      <mesh position={[3.1, 1.2, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[.6, .6, 1.5, 20]} /><meshStandardMaterial color="#8ca3b1" metalness={.28} roughness={.35} /></mesh>
+      <mesh position={[3.7, Y_PIPE, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[.7, .7, .16, 20]} /><meshStandardMaterial {...steel} /></mesh>
+      <mesh position={[1.9, 3.2, 0]}><cylinderGeometry args={[.55, .55, 1, 20]} /><meshStandardMaterial color="#8ca3b1" metalness={.28} roughness={.35} /></mesh>
+      <mesh position={[1.9, 3.8, 0]}><cylinderGeometry args={[.1, .1, .5, 10]} /><meshStandardMaterial color="#c9d2d7" /></mesh>
+      {/* pressure gauge */}
+      <group position={[1.9, 4.3, 0]} rotation={[0, Math.PI / 2, 0]}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.38, .38, .18, 24]} /><meshStandardMaterial color="#e8eef1" metalness={.3} roughness={.4} /></mesh>
+        <mesh position={[0, 0, .1]}><boxGeometry args={[.04, .28, .02]} /><meshStandardMaterial color="#c4472f" /></mesh>
+      </group>
+      <Html position={[0, 5.6, 0]} center distanceFactor={60} zIndexRange={[10, 0]}><div className="tag"><b>Pump P1</b><span>Municipal supply</span></div></Html>
     </group>
   )
 }
@@ -463,10 +666,16 @@ function SensorBox({ node, onOpen }: { node: Node; onOpen: (n: Node) => void }) 
       onPointerOver={(e) => { e.stopPropagation(); setHover(true); document.body.style.cursor = 'pointer' }}
       onPointerOut={() => { setHover(false); document.body.style.cursor = '' }}>
       <RoundedBox args={[1.3, 1.1, 0.8]} radius={0.12} castShadow>
-        <meshStandardMaterial color={hover ? '#ffffff' : '#c9ced4'} emissive={hover ? '#3D9BFF' : '#000'} emissiveIntensity={hover ? 0.3 : 0} />
+        <meshStandardMaterial color={hover ? '#ffffff' : '#c9ced4'} emissive={hover ? '#D3271D' : '#000'} emissiveIntensity={hover ? 0.3 : 0} metalness={.2} roughness={.45} />
       </RoundedBox>
-      <mesh position={[0.45, 0.9, 0]}><cylinderGeometry args={[0.04, 0.04, 0.8]} /><meshStandardMaterial color="#333" /></mesh>
-      <mesh position={[-0.35, 0.2, 0.41]}><sphereGeometry args={[0.09]} /><meshStandardMaterial ref={led} color="#3D9BFF" emissive="#6FD3F2" toneMapped={false} /></mesh>
+      {/* mounting post, a little solar panel and an antenna: it reads as a field device */}
+      <mesh position={[0, -.9, 0]}><cylinderGeometry args={[.09, .11, 1.3, 10]} /><meshStandardMaterial color="#6d7e87" metalness={.28} roughness={.4} /></mesh>
+      <mesh position={[0, -1.5, 0]}><cylinderGeometry args={[.36, .42, .16, 14]} /><meshStandardMaterial color="#9aa3a8" roughness={.9} /></mesh>
+      <mesh position={[-.1, .78, 0]} rotation={[0, 0, -.45]}><boxGeometry args={[1.1, .05, .7]} /><meshStandardMaterial color="#1c2f4a" metalness={.28} roughness={.25} /></mesh>
+      <mesh position={[0.45, 0.9, 0]}><cylinderGeometry args={[0.04, 0.04, 0.8, 8]} /><meshStandardMaterial color="#333" /></mesh>
+      <mesh position={[0.45, 1.32, 0]}><sphereGeometry args={[.07, 10, 8]} /><meshStandardMaterial color="#333" /></mesh>
+      <mesh position={[0, -.3, .38]} rotation={[Math.PI / 2, 0, 0]}><cylinderGeometry args={[.09, .09, .22, 10]} /><meshStandardMaterial color="#222" /></mesh>
+      <mesh position={[-0.35, 0.2, 0.41]}><sphereGeometry args={[0.09, 12, 8]} /><meshStandardMaterial ref={led} color="#D3271D" emissive="#FF6B5A" toneMapped={false} /></mesh>
       {/* always mounted, shown on hover: mounting/unmounting drei Html on every hover makes React warn */}
       <Html position={[0, 1.8, 0]} center distanceFactor={40} zIndexRange={[10, 0]}>
         <div className={`tag ${hover ? '' : 'hidden'}`}><b>{node.label}</b><span>{val(node.flow).toFixed(1)} L/min · {val(node.pressure).toFixed(2)} bar</span><em>click to open the hardware</em></div>
@@ -488,14 +697,20 @@ function Scenery() {
   }, [])
   const trunk = useRef<THREE.InstancedMesh>(null!)
   const crown = useRef<THREE.InstancedMesh>(null!)
+  const crown2 = useRef<THREE.InstancedMesh>(null!)
+  const crown3 = useRef<THREE.InstancedMesh>(null!)
   useEffect(() => {
     const m = new THREE.Matrix4()
     trees.forEach(({ p, s }, i) => {
+      crown2.current.setMatrixAt(i, m.compose(new THREE.Vector3(p[0] + .9 * s, 2.6 * s, p[2] + .5 * s), new THREE.Quaternion(), new THREE.Vector3(.7 * s, .7 * s, .7 * s)))
+      crown3.current.setMatrixAt(i, m.compose(new THREE.Vector3(p[0] - .7 * s, 3.9 * s, p[2] - .6 * s), new THREE.Quaternion(), new THREE.Vector3(.62 * s, .62 * s, .62 * s)))
       trunk.current.setMatrixAt(i, m.compose(new THREE.Vector3(p[0], 1 * s, p[2]), new THREE.Quaternion(), new THREE.Vector3(s, s, s)))
       crown.current.setMatrixAt(i, m.compose(new THREE.Vector3(p[0], 3 * s, p[2]), new THREE.Quaternion(), new THREE.Vector3(s, s, s)))
     })
     trunk.current.instanceMatrix.needsUpdate = true
     crown.current.instanceMatrix.needsUpdate = true
+    crown2.current.instanceMatrix.needsUpdate = true
+    crown3.current.instanceMatrix.needsUpdate = true
   }, [trees])
   return (
     <group>
@@ -503,7 +718,13 @@ function Scenery() {
         <cylinderGeometry args={[0.25, 0.35, 2, 8]} /><meshStandardMaterial color="#7D8F9B" />
       </instancedMesh>
       <instancedMesh ref={crown} args={[undefined, undefined, trees.length]} castShadow>
-        <icosahedronGeometry args={[1.8, 1]} /><meshStandardMaterial color="#2E6B5A" roughness={0.95} />
+        <icosahedronGeometry args={[1.8, 2]} /><meshStandardMaterial color="#2E6B5A" roughness={0.95} />
+      </instancedMesh>
+      <instancedMesh ref={crown2} args={[undefined, undefined, trees.length]} castShadow>
+        <icosahedronGeometry args={[1.8, 2]} /><meshStandardMaterial color="#3a7d66" roughness={0.95} />
+      </instancedMesh>
+      <instancedMesh ref={crown3} args={[undefined, undefined, trees.length]} castShadow>
+        <icosahedronGeometry args={[1.8, 2]} /><meshStandardMaterial color="#357560" roughness={0.95} />
       </instancedMesh>
       {/* lawns behind the buildings */}
       {[-1, 1].map((s) => (
@@ -877,6 +1098,28 @@ function OuterCity() {
   )
 }
 
+/** Where one pipe branches off another the two are joined by a fitted tee collar, so no tube just ends against another. */
+function Hubs({ pipes }: { pipes: Pipe[] }) {
+  const spots = useMemo(() => {
+    const out: { p: V3; r: number }[] = []
+    for (const q of pipes) {
+      const [sx, y, sz] = q.path[0]
+      const onSide = pipes.some((x) => x.id !== q.id && x.path.length >= 2 && x.path.slice(1).some((pt, i) => {
+        const a = x.path[i], bpt = pt; const L = Math.hypot(bpt[0] - a[0], bpt[2] - a[2]); if (!L) return false
+        const t = ((sx - a[0]) * (bpt[0] - a[0]) + (sz - a[2]) * (bpt[2] - a[2])) / (L * L)
+        return t > .05 && t < .95 && Math.hypot(sx - (a[0] + t * (bpt[0] - a[0])), sz - (a[2] + t * (bpt[2] - a[2]))) < .6
+      }))
+      const [ex0, , ez0] = q.path[0]
+      const joinsEnd = pipes.some((x) => x.id !== q.id && Math.hypot(ex0 - x.path[x.path.length - 1][0], ez0 - x.path[x.path.length - 1][2]) < .01)
+      if (onSide || joinsEnd) out.push({ p: [sx, y, sz], r: q.id.startsWith('Z') ? .62 : q.id === 'T1' ? .72 : .5 })
+    }
+    return out
+  }, [pipes])
+  return <>{spots.map((h, i) => (
+    <mesh key={i} position={h.p} castShadow><sphereGeometry args={[h.r * 1.28, 24, 16]} /><meshStandardMaterial color="#516d7c" metalness={.28} roughness={.3} /></mesh>
+  ))}</>
+}
+
 export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node) => void }) {
   const lay = useMemo(() => layout(net), [net])
   return (
@@ -887,6 +1130,7 @@ export function Campus({ net, onOpenNode }: { net: Network; onOpenNode: (n: Node
       </mesh>
       <Commissioning />
       {lay.pipes.map((p) => <PipeRun key={p.id} pipe={p} all={lay.pipes} />)}
+      <Hubs pipes={lay.pipes} />
       {lay.valves.map((v) => <Valve key={v.id} id={v.id} pos={v.pos} />)}
       {lay.nodes.map((n) => <SensorBox key={n.id} node={n} onOpen={onOpenNode} />)}
       <Suspense fallback={null}>{net.buildings.map((b) => <BuildingBlock key={b.id} b={b} />)}</Suspense>
