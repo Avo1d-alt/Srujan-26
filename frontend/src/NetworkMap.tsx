@@ -14,14 +14,14 @@ const TEE = 170, VZ = 222                       // tee x, zone valve x
 type PipeState = 'flow' | 'dry' | 'bad'
 
 function Pipe({ d, state, lpm, pal }: { d: string; state: PipeState; lpm: number; pal: ReturnType<typeof useTheme>['pal'] }) {
-  const color = state === 'bad' ? pal.bad : state === 'dry' ? pal.pipe : pal.flow
+  const color = state === 'bad' ? pal.bad : state === 'dry' ? pal.pipe : pal.water
   const dur = Math.min(4, Math.max(0.35, 40 / Math.max(lpm, 1)))
   return (
     <g>
       <path d={d} fill="none" stroke={color} strokeWidth={6} strokeLinecap="round" strokeOpacity={state === 'flow' ? 0.22 : state === 'bad' ? 0.9 : 1}
         className={state === 'bad' ? 'pipe-bad' : undefined} />
       {state !== 'dry' && lpm > 0.5 && (
-        <path d={d} fill="none" stroke={state === 'bad' ? '#ffffff' : pal.flow} strokeOpacity={0.95} strokeWidth={2} strokeLinecap="round"
+        <path d={d} fill="none" stroke={state === 'bad' ? '#ffffff' : pal.water} strokeOpacity={0.95} strokeWidth={2} strokeLinecap="round"
           strokeDasharray="3 11" className="pipe-flow" style={{ animationDuration: `${dur}s` }} />
       )}
     </g>
@@ -76,7 +76,7 @@ export function NetworkMap({ net, sel, onSelect, dark = false }: { net: Network;
               const pipeEnd = top ? by + 50 : by
               const lvl = Math.max(0, Math.min(100, v('L' + b.id)))
               const tone = worstTone(buildingStatus(b, net, m, t))
-              const edge = sel === b.id ? '#D3271D' : tone === 'bad' ? pal.bad : tone === 'warn' ? pal.warn : pal.nodeLine
+              const edge = sel === b.id ? pal.water : tone === 'bad' ? pal.bad : tone === 'warn' ? pal.warn : pal.nodeLine
               return (
                 <g key={b.id} className="nm-b" onClick={() => onSelect(b.id)} role="button" tabIndex={0}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect(b.id) }}>
@@ -87,7 +87,7 @@ export function NetworkMap({ net, sel, onSelect, dark = false }: { net: Network;
                   {/* tank: a vertical gauge at the right edge of the box */}
                   <rect x={x + 47} y={by + 8} width={10} height={34} rx={2.5} fill={pal.grid} />
                   <rect x={x + 47} y={by + 8 + 34 * (1 - lvl / 100)} width={10} height={34 * lvl / 100} rx={2.5}
-                    fill={lvl <= 10 ? pal.bad : lvl >= 97 ? pal.warn : pal.flow} />
+                    fill={lvl <= 10 ? pal.bad : lvl >= 97 ? pal.warn : pal.water} />
                   {tone !== 'ok' && <circle cx={x - 53} cy={by + 16} r={3.5} fill={tone === 'bad' ? pal.bad : pal.warn} />}
                   <text x={x - (tone !== 'ok' ? 45 : 56)} y={by + 20} className="nm-name">{bname(b.name)}</text>
                   <text x={x - 56} y={by + 39} className="nm-sub">Use {v('C' + b.id).toFixed(1)} L/min · {lvl.toFixed(0)}%</text>
@@ -106,7 +106,7 @@ export function NetworkMap({ net, sel, onSelect, dark = false }: { net: Network;
       </g>
       {/* legend */}
       <g transform={`translate(12 ${H - 10})`} className="nm-legend">
-        <line x1={0} y1={-4} x2={18} y2={-4} stroke={pal.flow} strokeWidth={3} strokeLinecap="round" /><text x={24} y={0}>{t('map.flow')}</text>
+        <line x1={0} y1={-4} x2={18} y2={-4} stroke={pal.water} strokeWidth={3} strokeLinecap="round" /><text x={24} y={0}>{t('map.flow')}</text>
         <line x1={0} y1={-22} x2={18} y2={-22} stroke={pal.bad} strokeWidth={3} strokeLinecap="round" /><text x={24} y={-18}>{t('map.problem')}</text>
         <line x1={0} y1={-40} x2={18} y2={-40} stroke={pal.pipe} strokeWidth={3} strokeLinecap="round" /><text x={24} y={-36}>{t('map.dry')}</text>
       </g>

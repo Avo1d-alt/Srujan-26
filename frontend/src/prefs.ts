@@ -9,17 +9,17 @@ export type Lang = 'en' | 'hi' | 'mr'
 export const PALETTES = {
   dark: {
     text: '#ECEEF1', muted: '#7E8691', grid: 'rgba(255,255,255,.05)', axis: '#6B727C',
-    water: '#E5372C', flow: '#DADDE3', waterFill: 'rgba(211,39,29,.16)', tankLine: '#8B95A3', tankFill: 'rgba(139,149,163,.10)',
-    band: 'rgba(211,39,29,.14)', ok: '#3DD68C', warn: '#F5B544', bad: '#FF6B5E', dim: '#3A4049',
+    water: '#4BA3FF', waterFill: 'rgba(75,163,255,.14)', tankLine: '#8B95A3', tankFill: 'rgba(139,149,163,.10)',
+    band: 'rgba(75,163,255,.12)', ok: '#3DD68C', warn: '#F5B544', bad: '#FF6464', dim: '#3A4049',
     pipe: '#3A4049', node: '#16191E', nodeLine: 'rgba(255,255,255,.10)',
-    series: ['#D3271D', '#ECEEF1', '#F5B544', '#8B95A3', '#FF9A90', '#5A626E'],
+    series: ['#4BA3FF', '#A5D0FF', '#F5B544', '#3DD68C', '#C3A6FF', '#6B7686'],
   },
   light: {
     text: '#0B0D10', muted: '#6B7280', grid: '#EDEFF2', axis: '#6B7280',
-    water: '#D3271D', flow: '#2A2E35', waterFill: 'rgba(211,39,29,.10)', tankLine: '#6B7280', tankFill: 'rgba(107,114,128,.08)',
-    band: 'rgba(211,39,29,.10)', ok: '#0F8A55', warn: '#B26B00', bad: '#C4271B', dim: '#C9CED6',
+    water: '#0A6CDB', waterFill: 'rgba(10,108,219,.10)', tankLine: '#6B7280', tankFill: 'rgba(107,114,128,.08)',
+    band: 'rgba(10,108,219,.10)', ok: '#0F8A55', warn: '#B26B00', bad: '#D03A3A', dim: '#C9CED6',
     pipe: '#C9CED6', node: '#FFFFFF', nodeLine: '#D5D9DF',
-    series: ['#D3271D', '#2A2E35', '#C98A00', '#8A93A0', '#EE8C84', '#B4BAC3'],
+    series: ['#0A6CDB', '#7FB4F0', '#C98A00', '#0F8A55', '#7C5CD6', '#8A93A0'],
   },
 }
 export type Palette = (typeof PALETTES)['dark']
